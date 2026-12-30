@@ -656,7 +656,7 @@ mod tests {
         }
         let printed = report.to_string();
         assert!(printed.contains("1 piece on 1 shelf"), "{printed}");
-        assert!(printed.contains("rhapsod 0."), "{printed}");
+        assert!(printed.contains(concat!("rhapsod ", env!("CARGO_PKG_VERSION"))), "{printed}");
     }
 
     #[tokio::test]
