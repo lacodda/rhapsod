@@ -52,7 +52,7 @@ its settings and the library:
 
 ```sh
 sudo install -d -o "$USER" /srv/rhapsod && cd /srv/rhapsod && mkdir content
-version=v0.15.9
+version=v1.0.0
 curl -fsSLo docker-compose.yml "https://raw.githubusercontent.com/lacodda/rhapsod/$version/docker-compose.prod.yml"
 printf 'RHAPSOD_CONTENT=/srv/rhapsod/content\nRHAPSOD_VERSION=%s\n' "${version#v}" > .env
 docker compose up -d
@@ -60,7 +60,7 @@ curl http://localhost:8084/api/health
 ```
 
 ```json
-{"status":"ok","version":"0.15.9","pieces":0,"indexed_seconds_ago":3}
+{"status":"ok","version":"1.0.0","pieces":0,"indexed_seconds_ago":3}
 ```
 
 `pieces` answers the question a deploy actually raises: not whether the server
@@ -75,7 +75,7 @@ whole walk-through are on the documentation site:
 
 ## Status
 
-v0.15.9, read on a phone from a Pi at home: the library, notes, kept lines and
+v1.0.0, read on a phone from a Pi at home: the library, notes, kept lines and
 the spaced return work offline, and all the reader leaves comes back in one
 export. Through 1.x the API and the export only gain fields: a script that
 reads them today keeps working, and an update carries the reader's data across

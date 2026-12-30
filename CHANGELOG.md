@@ -8,6 +8,19 @@ last release, which follow [Conventional Commits](https://www.conventionalcommit
 $ git cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md
 ```
 
+## [1.0.0] - 2026-12-30
+
+### Bug Fixes
+- Clear all three audits, and the exceptions with them
+- Let the stand's screen see the stand come back
+
+### Build
+- Stamp the samples in the bump itself
+- Update pnpm to 10.34.10
+
+### Documentation
+- Say what 1.x keeps
+
 ## [0.15.9] - 2026-11-10
 
 ### Bug Fixes
