@@ -212,6 +212,26 @@ test('the app says the stand is away when the worker answers instead', async ({ 
   await expect(page.getByText('That was the last unread piece.')).toHaveCount(0)
 })
 
+test('the stand\'s screen sees it come back', async ({ page }) => {
+  await page.goto('/')
+  await holds(page, 'rhapsod-library-2', ['/api/library', '/api/pieces/02-myths/icarus'])
+
+  await reachable(page, false)
+  await page.reload()
+  await openIcarus(page)
+  await page.getByRole('button', { name: 'Loved' }).click()
+  await expect.poll(async () => queued(page), { timeout: FILL_MS }).toContain('/bookmarks/02-myths/icarus')
+  await page.goto('/stand')
+  await expect(page.getByText('out of reach', { exact: true })).toBeVisible()
+
+  // The reader stands in the hall with this screen open. What was waiting is
+  // delivered, and the line above it has to stop saying nobody is there.
+  await reachable(page, true)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(async () => queued(page), { timeout: FILL_MS }).toEqual([])
+  await expect(page.getByText('out of reach', { exact: true })).toHaveCount(0)
+})
+
 test('fetching the library again away from home says it did not', async ({ page }) => {
   await page.goto('/stand')
   await expect(page.getByRole('heading', { name: 'Ready for the road.', exact: true })).toBeVisible({ timeout: FILL_MS })

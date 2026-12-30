@@ -231,6 +231,9 @@ export function StandScreen({
     })
   }
 
+  // Asked again when the stand comes back or goes: a reader who opened this
+  // screen on the way home watched their changes be delivered, under a line
+  // that still said nobody was there.
   useEffect(() => {
     let cancelled = false
     void fetchHealth()
@@ -240,6 +243,13 @@ export function StandScreen({
       .catch(() => {
         if (!cancelled) setHealth(null)
       })
+    return () => {
+      cancelled = true
+    }
+  }, [sync.reachable])
+
+  useEffect(() => {
+    let cancelled = false
     void held().then((kept) => {
       if (!cancelled) setHolding(kept)
     })
