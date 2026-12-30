@@ -77,8 +77,9 @@ whole walk-through are on the documentation site:
 
 v0.15.9, read on a phone from a Pi at home: the library, notes, kept lines and
 the spaced return work offline, and all the reader leaves comes back in one
-export. Before 1.0 a release may change the API; its migrations carry the
-data across. [CHANGELOG](https://github.com/lacodda/rhapsod/blob/main/CHANGELOG.md).
+export. Through 1.x the API and the export only gain fields: a script that
+reads them today keeps working, and an update carries the reader's data across
+by itself. [CHANGELOG](https://github.com/lacodda/rhapsod/blob/main/CHANGELOG.md).
 
 ## Documentation
 
