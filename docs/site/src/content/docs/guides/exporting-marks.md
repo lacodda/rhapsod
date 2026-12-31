@@ -81,7 +81,7 @@ Every kind the export carries is listed here with the place it belongs once it i
 | --- | --- | --- |
 | `exported_at` | The moment the snapshot was taken. | The *as of* line of every file the merge writes. |
 | `version` | The server that produced it. | The merge's own report, nowhere else. |
-| `reading` | One row per piece you have opened. A piece with no row here has not been opened. | The piece's companion file: read on which day, or where you stopped. |
+| `reading` | One row per piece you have opened. A piece with no row here has not been opened. `read_text` says which version of the text was read, for a restore to put back; a merge has no use for it. | The piece's companion file: read on which day, or where you stopped. |
 | `notes` | One row per note. **A piece missing from this list has no note**: an emptied note is deleted rather than kept empty. | The piece's companion file, under its own heading. |
 | `quotes` | Every line you kept, newest first. | The piece's companion file, and every one of them again in the quote book. |
 | `reviews` | One row per piece in the review schedule. `done` is how many of the three returns you have answered; `due_on` is the day of the next one, and **null when the schedule is finished**. | The piece's companion file: how far through, and when next. |

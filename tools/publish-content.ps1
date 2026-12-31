@@ -13,6 +13,10 @@
 #   $env:RHAPSOD_PUBLISH_DEST = '/srv/rhapsod/content'
 #   $env:RHAPSOD_PUBLISH_URL = 'http://pi:8084'
 #   $env:RHAPSOD_PUBLISH_TOPICS = './plan.md'   # optional: what could be written
+#   $env:RHAPSOD_PASSWORD = 'a good passphrase'   # optional: a locked stand
+#                                                 # names the pieces that changed
+#                                                 # only to its reader, and counts
+#                                                 # them for everybody else
 #
 #   .\tools\publish-content.ps1
 #
@@ -42,7 +46,7 @@ if (Test-Path $envFile) {
     # directory named in the author's own language, which is exactly the case
     # that breaks.
     foreach ($line in Get-Content $envFile -Encoding UTF8) {
-        if ($line -notmatch '^\s*RHAPSOD_PUBLISH_[A-Z_]+\s*=') { continue }
+        if ($line -notmatch '^\s*RHAPSOD_(PUBLISH_[A-Z_]+|PASSWORD)\s*=') { continue }
         $pair = $line.Split('=', 2)
         $name = $pair[0].Trim()
         # Quotes are how a path with a space is written in a .env file; they
@@ -126,12 +130,50 @@ if ($topics) {
     if (-not $?) { Stop-WithReason 'scp of the plan failed; the library was published without it' }
 }
 
-# The server holds the index in memory, so files on disk are not yet a
-# library: without this the new pieces would wait for a restart.
-Write-Host "publish-content: reindexing $url"
-$counts = Invoke-RestMethod -Method Post -Uri "$url/api/reindex"
+# A session, when there is a password to open one with. The reindex itself asks
+# for nothing - a publish must not depend on a password - but which pieces
+# changed is told only to the reader, as their titles are.
+$session = $null
+if (-not [string]::IsNullOrWhiteSpace($env:RHAPSOD_PASSWORD)) {
+    # As bytes: Windows PowerShell 5.1 sends a string body in Latin-1, and a
+    # passphrase in any other alphabet would arrive as question marks.
+    $body = [Text.Encoding]::UTF8.GetBytes((@{ password = $env:RHAPSOD_PASSWORD } | ConvertTo-Json -Compress))
+    try {
+        Invoke-RestMethod -Method Post -Uri "$url/api/session" -ContentType 'application/json' -Body $body -SessionVariable session | Out-Null
+    }
+    catch {
+        $session = $null
+        [Console]::Error.WriteLine("publish-content: could not sign in to $url; what changed is counted, not named")
+    }
+}
 
-Write-Host "publish-content: published with $copier; the server now serves $($counts.pieces) pieces in $($counts.sections) sections"
+# The server holds the index in memory, so files on disk are not yet a
+# library: without this the new pieces would wait for a restart. Asked for as
+# text, because what comes back is for whoever is publishing to read.
+Write-Host "publish-content: reindexing $url"
+$ask = @{ Method = 'Post'; Uri = "$url/api/reindex"; Headers = @{ Accept = 'text/plain' } }
+if ($null -ne $session) { $ask.WebSession = $session }
+try {
+    $receipt = Invoke-RestMethod @ask
+}
+finally {
+    if ($null -ne $session) {
+        # Ended with the script: left open, every publish would add a device to
+        # the reader's "Signed in" list for ninety days.
+        try { Invoke-RestMethod -Method Delete -Uri "$url/api/session" -WebSession $session | Out-Null } catch { }
+    }
+}
+
+if ($receipt -is [string]) {
+    $serving = [int]($receipt -split ' ', 2)[0]
+    Write-Host "publish-content: published with $copier; the server now serves"
+    foreach ($line in $receipt.TrimEnd() -split "`n") { Write-Host "  $line" }
+}
+else {
+    # A stand older than this script answers JSON whatever it is asked for.
+    $serving = $receipt.pieces
+    Write-Host "publish-content: published with $copier; the server now serves $serving pieces on $($receipt.sections) shelves"
+}
 
 # How many files were sent, and how many the server ended up serving. A copy
 # that lands on the host but not inside the container is invisible to every
@@ -139,7 +181,7 @@ Write-Host "publish-content: published with $copier; the server now serves $($co
 # an empty library. This happened on the stand's first deployment, and the
 # shell script has checked for it since; this one did not.
 $sent = (Get-ChildItem -Path $src -Recurse -Filter '*.md' -File | Where-Object { $_.DirectoryName -ne (Resolve-Path $src).Path }).Count
-if ($counts.pieces -eq 0 -and $sent -gt 0) {
+if ($serving -eq 0 -and $sent -gt 0) {
     [Console]::Error.WriteLine("publish-content: sent $sent pieces but the server serves none.")
     [Console]::Error.WriteLine('publish-content: the files reached the host; the server is not seeing them.')
     [Console]::Error.WriteLine('publish-content: restart it so it picks the directory up: docker compose restart')

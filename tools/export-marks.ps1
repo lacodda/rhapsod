@@ -81,8 +81,10 @@ if (-not [string]::IsNullOrWhiteSpace($env:RHAPSOD_PASSWORD)) {
     # needs none of this and is not asked for it.
     Write-Host "export-marks: signing in to $url"
     # `ConvertTo-Json` rather than a hand-built string, so a passphrase with a
-    # quote or a backslash in it survives the trip.
-    $body = @{ password = $env:RHAPSOD_PASSWORD } | ConvertTo-Json -Compress
+    # quote or a backslash in it survives the trip. As bytes, because Windows
+    # PowerShell 5.1 sends a string body in Latin-1, and a passphrase in any
+    # other alphabet would arrive as question marks.
+    $body = [Text.Encoding]::UTF8.GetBytes((@{ password = $env:RHAPSOD_PASSWORD } | ConvertTo-Json -Compress))
     try {
         Invoke-RestMethod -Method Post -Uri "$url/api/session" -ContentType 'application/json' -Body $body -SessionVariable session | Out-Null
     }

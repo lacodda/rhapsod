@@ -105,7 +105,7 @@ In front of it:
 
 - **`GET /api/health`** - a monitor has to be able to ask whether the stand is alive, and the answer says nothing about the content beyond how many pieces there are.
 - **`GET`, `POST`, `DELETE /api/session`** - the app has to be able to ask whether it needs a password before it can offer to type one.
-- **`POST /api/reindex`** - it is called by a publishing script on the same network, not by a browser. Anyone who can reach it can make the server re-read its own content directory and learn the piece and section counts; it cannot change what is on disk, and it cannot read a piece.
+- **`POST /api/reindex`** - it is called by a publishing script on the same network, not by a browser. Anyone who can reach it can make the server re-read its own content directory and learn the piece and section counts, and how many pieces changed since the last publication; it cannot change what is on disk, cannot read a piece, and is not told the title of one. [Publishing](/rhapsod/guides/publishing-content/#publishing) with the password names them.
 
 There is one password and one reader. There are no accounts, so there is no user table, nothing to administer, and nothing to leak but the one hash you generated.
 

@@ -47,7 +47,7 @@ In the root of your clone of this repository, where the scripts look for it what
 | `RHAPSOD_PUBLISH_TOPICS` | `publish-content.*` | Optional: a plan of topics, published beside the library as `topics.md`. |
 | `RHAPSOD_PUBLISH_URL` | `publish-content.*`, `export-marks.*` | Base URL of the stand: reindexed after a publish, asked for the export. |
 | `RHAPSOD_EXPORT_TO` | `export-marks.*` | Where to write the export document. Defaults to `./rhapsod-export.json`. |
-| `RHAPSOD_PASSWORD` | `export-marks.*` | The reading password, in plain text, for exporting from a locked stand. |
+| `RHAPSOD_PASSWORD` | `export-marks.*`, `publish-content.*` | The reading password of a locked stand, in plain text: required for the export, and for a publish to name the pieces it changed. |
 | `RHAPSOD_STAND_HOST` | `tools/stand/*` | The ssh host the stand runs on. |
 | `RHAPSOD_STAND_DIR` | `tools/stand/*` | The stand's directory on that host. |
 | `RHAPSOD_BACKUP_TO` | `backup.*`, `update.*` | Where copies land here. Defaults to `backups/` in the clone, which git ignores. |

@@ -7,7 +7,7 @@ The library is written somewhere else - a vault, an editor, wherever writing hap
 
 ## Configuration
 
-Both scripts read the same four variables from the environment, and read a `.env` in the repository root if there is one. Values already set in the environment win, so a one-off publish to a different stand is a prefix on the command line rather than an edit.
+Both scripts read the same variables from the environment, and read a `.env` in the repository root if there is one. Values already set in the environment win, so a one-off publish to a different stand is a prefix on the command line rather than an edit.
 
 The file is read as UTF-8. Write it as UTF-8 too: Windows PowerShell 5.1 decodes a file without a byte order mark using the system codepage, so a library whose directory is named in a non-Latin script would otherwise arrive as mojibake and the script would refuse to publish a directory that is plainly there.
 
@@ -17,6 +17,7 @@ The file is read as UTF-8. Write it as UTF-8 too: Windows PowerShell 5.1 decodes
 | `RHAPSOD_PUBLISH_HOST` | yes | - | The ssh host to publish to, as ssh resolves it. |
 | `RHAPSOD_PUBLISH_DEST` | yes | - | The directory on that host to publish into: the host path the stand's `.env` sets as `RHAPSOD_CONTENT` (for example `/srv/rhapsod/content`), which compose mounts into the container. |
 | `RHAPSOD_PUBLISH_URL` | no | `http://localhost:8084` | Base URL of the running server, called to reindex after the copy. |
+| `RHAPSOD_PASSWORD` | no | - | The reading password of a locked stand, in plain text. Without it a publish works the same and names nothing. |
 
 These are **not** server configuration. The server never reads them; it only ever learns about a publish through `POST /api/reindex`. The variables the server itself reads are on the [Configuration](/rhapsod/reference/configuration/) page.
 
@@ -24,7 +25,7 @@ Two similarly named settings are different things. `RHAPSOD_CONTENT` is in the s
 
 Publishing works the same whether the stand is open or [locked](/rhapsod/guides/locking-a-stand/): `POST /api/reindex` and `GET /api/health` are in front of the password, because a publishing script on the same network is not a browser and a monitor is not a reader.
 
-`.env.example` carries all four, commented out.
+`.env.example` carries them, commented out.
 
 ## Publishing
 
@@ -57,10 +58,24 @@ Either way the script says what it did and ends with what the server now holds:
 ```
 publish-content: rsync ./library/ -> pi:/srv/rhapsod/content/ (with --delete)
 publish-content: reindexing http://pi:8084
-publish-content: published with rsync; the server now serves {"pieces":184,"sections":26}
+publish-content: published with rsync; the server now serves
+  184 pieces on 26 shelves
+  1 new, 2 changed
+  new      02-history/the-long-winter - The Long Winter
+  changed  02-history/the-salt-road - The Salt Road (2 of 36 paragraphs)
+  changed  19-letters/the-lighthouse-letters - The Lighthouse Letters (not the text)
 ```
 
-Those counts come from the server, not from the script, and they are the receipt that the publish landed. A copy that silently went to the wrong directory shows up here as a number that did not move.
+This comes from the server, not from the script, and it is the receipt that the publish landed: what the stand serves now, and how it differs from the publication before. A copy that silently went to the wrong directory shows up here as `nothing changed since the last publication`.
+
+| Line | Meaning |
+| --- | --- |
+| `new` | A piece the stand did not have. |
+| `changed` | A piece that differs, with how many of its paragraphs are new or rewritten. Whoever has read it sees it marked [changed](/rhapsod/concepts/what-the-reader-remembers/#read-and-rewritten-since) - unless the line says `not the text`: a neighbour, the song seed or a declared field. |
+| `renamed` | The same text under another file name. **Everything read, kept and noted stays under the old name**, because the name is what it is kept by. Give the file its old name back unless you mean it. |
+| `gone` | A piece that left the library. |
+
+On a [locked stand](/rhapsod/guides/locking-a-stand/) the names are only for the reader, and the script without a password gets the second line and no more. Set `RHAPSOD_PASSWORD` and it signs in for the length of the call.
 
 ## Publishing the plan of topics
 
@@ -139,7 +154,7 @@ If the copy itself fails - an unreachable host, a refused key - the script stops
 
 ## Checking what landed
 
-The reindex counts are the immediate answer. `/api/health` is the one you can ask later, from anywhere:
+What the reindex answers is the immediate receipt. `/api/health` is the one you can ask later, from anywhere:
 
 ```sh
 curl http://pi:8084/api/health

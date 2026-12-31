@@ -14,6 +14,10 @@
 #   RHAPSOD_PUBLISH_DEST=/srv/rhapsod/content
 #   RHAPSOD_PUBLISH_URL=http://pi:8084
 #   RHAPSOD_PUBLISH_TOPICS=./plan.md          # optional: what could be written
+#   RHAPSOD_PASSWORD='a good passphrase'      # optional: a locked stand names
+#                                             # the pieces that changed only to
+#                                             # its reader, and counts them for
+#                                             # everybody else
 #
 #   ./tools/publish-content.sh
 set -euo pipefail
@@ -26,7 +30,7 @@ env_file="$(dirname "$0")/../.env"
 if [ -f "$env_file" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
-            RHAPSOD_PUBLISH_*=*) ;;
+            RHAPSOD_PUBLISH_*=*|RHAPSOD_PASSWORD=*) ;;
             *) continue ;;
         esac
         name=${line%%=*}
@@ -101,10 +105,40 @@ if [ -n "${RHAPSOD_PUBLISH_TOPICS:-}" ]; then
     scp "$RHAPSOD_PUBLISH_TOPICS" "$target/topics.md"
 fi
 
+# A session, when there is a password to open one with. The reindex itself asks
+# for nothing - a publish must not depend on a password - but which pieces
+# changed is told only to the reader, as their titles are.
+url=${RHAPSOD_PUBLISH_URL%/}
+jar=
+cleanup() {
+    if [ -n "$jar" ]; then
+        # Ended with the script: left open, every publish would add a device to
+        # the reader's "Signed in" list for ninety days.
+        curl -fsS -X DELETE "$url/api/session" -b "$jar" >/dev/null 2>&1 || true
+        rm -f "$jar"
+        jar=
+    fi
+    return 0
+}
+trap cleanup EXIT
+if [ -n "${RHAPSOD_PASSWORD:-}" ]; then
+    jar=$(mktemp)
+    # On standard input rather than on the command line, where every process on
+    # the machine could read it.
+    printf '{"password":"%s"}' "$(printf '%s' "$RHAPSOD_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')" \
+        | curl -fsS -X POST "$url/api/session" -H 'content-type: application/json' -c "$jar" --data-binary @- >/dev/null 2>&1 \
+        || echo "publish-content: could not sign in to $url; what changed is counted, not named" >&2
+fi
+
 # The server holds the index in memory, so files on disk are not yet a
-# library: without this the new pieces would wait for a restart.
-echo "publish-content: reindexing $RHAPSOD_PUBLISH_URL"
-counts=$(curl -fsS -X POST "$RHAPSOD_PUBLISH_URL/api/reindex")
+# library: without this the new pieces would wait for a restart. Asked for as
+# text, because what comes back is for whoever is publishing to read.
+echo "publish-content: reindexing $url"
+if [ -n "$jar" ]; then
+    receipt=$(curl -fsS -X POST "$url/api/reindex" -H 'accept: text/plain' -b "$jar")
+else
+    receipt=$(curl -fsS -X POST "$url/api/reindex" -H 'accept: text/plain')
+fi
 
 # How many files were sent, and how many the server ended up serving. A copy
 # that lands on the host but not inside the container is invisible to every
@@ -114,11 +148,17 @@ counts=$(curl -fsS -X POST "$RHAPSOD_PUBLISH_URL/api/reindex")
 # serving that emptiness - so the counts are compared rather than reported.
 sent=$(find "$RHAPSOD_PUBLISH_SRC" -mindepth 2 -name '*.md' | wc -l | tr -d ' 
 ')
-serving=$(printf '%s' "$counts" | tr -dc '0-9,' | cut -d, -f1)
+case "$receipt" in
+    # A stand older than this script answers JSON whatever it is asked for; the
+    # number of pieces is the first number in it.
+    '{'*) serving=$(printf '%s' "$receipt" | tr -dc '0-9,' | cut -d, -f1) ;;
+    *) serving=${receipt%% *} ;;
+esac
 sent=${sent:-0}
 serving=${serving:-0}
 
-echo "publish-content: published with $copier; the server now serves $counts"
+echo "publish-content: published with $copier; the server now serves"
+printf '%s\n' "$receipt" | sed 's/^/  /'
 
 if [ "${serving:-0}" -eq 0 ] && [ "$sent" -gt 0 ]; then
     echo "publish-content: sent $sent pieces but the server serves none." >&2
