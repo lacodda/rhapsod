@@ -335,6 +335,46 @@ describe('filling the library', () => {
     expect(sw.caches.held('rhapsod-library-2')).toContain('/api/pieces/a/three')
   })
 
+  it('fetches again a held piece the author has rewritten, and leaves the rest', async () => {
+    // The fill skipped whatever was held, so a phone carried the text it
+    // first fetched until the piece happened to be opened at home.
+    const asked: string[] = []
+    const sw = worker((path) => {
+      asked.push(path)
+      return json({ rev: 'new' })
+    })
+    await sw.caches.put('rhapsod-library-2', '/api/library', { pieces: [] })
+    await sw.caches.put('rhapsod-library-2', '/api/pieces/a/one', { rev: 'new' })
+    await sw.caches.put('rhapsod-library-2', '/api/pieces/a/two', { rev: 'old' })
+    // Held since before a piece said which version it is: an old copy too.
+    await sw.caches.put('rhapsod-library-2', '/api/pieces/a/three', { title: 'Three' })
+
+    await sw.post({
+      type: 'cache-library',
+      paths: ['/api/library', '/api/pieces/a/one', '/api/pieces/a/two', '/api/pieces/a/three'],
+      revs: { '/api/pieces/a/one': 'new', '/api/pieces/a/two': 'new', '/api/pieces/a/three': 'new' },
+    })
+
+    expect(asked).toEqual(['/api/pieces/a/two', '/api/pieces/a/three'])
+  })
+
+  it('does not miss a piece whose older version is held when the stand goes away', async () => {
+    // It opens on the train: an older text is not a missing one, and calling
+    // it missing would tell the reader the device is not ready.
+    const sw = worker(() => null)
+    await sw.caches.put('rhapsod-library-2', '/api/pieces/a/one', { rev: 'old' })
+    await sw.caches.put('rhapsod-library-2', '/api/pieces/a/three', { rev: 'new' })
+
+    const replies = await sw.post({
+      type: 'cache-library',
+      paths: ['/api/pieces/a/one', '/api/pieces/a/two', '/api/pieces/a/three'],
+      revs: { '/api/pieces/a/one': 'new', '/api/pieces/a/two': 'new', '/api/pieces/a/three': 'new' },
+    })
+
+    expect(replies).toEqual([{ type: 'library-filled', refresh: false, reached: false, missed: ['/api/pieces/a/two'] }])
+    expect(sw.caches.held('rhapsod-library-2')).toEqual(['/api/pieces/a/one', '/api/pieces/a/three'])
+  })
+
   it('reports a whole fill as nothing missed', async () => {
     const sw = worker((path) => json({ path }))
     const replies = await sw.post({ type: 'cache-library', paths })

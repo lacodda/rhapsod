@@ -204,6 +204,23 @@ self.addEventListener('fetch', (event) => {
 })
 
 /**
+ * Whether a held piece is not the version the index speaks of.
+ *
+ * The version is in the piece itself. A copy from before pieces carried one
+ * has none, which makes it an old copy; a path the index gives no version for
+ * - the index, the plan, or a stand older than this app - is taken as it is.
+ */
+async function outdated(held, rev) {
+  if (rev === undefined) return false
+  try {
+    return (await held.json()).rev !== rev
+  } catch {
+    // Not a piece at all, whatever it is: worth fetching again.
+    return true
+  }
+}
+
+/**
  * Fills the library cache in one pass, and says how it went.
  *
  * Sent by the app after it has the index, so that the whole library is
@@ -214,7 +231,7 @@ self.addEventListener('fetch', (event) => {
  * went away used to stop in silence, and the stand screen showed a refresh
  * that had fetched nothing as one that had worked.
  */
-async function cacheLibrary(paths, { refresh = false } = {}) {
+async function cacheLibrary(paths, { refresh = false, revs = {} } = {}) {
   const cache = await caches.open(LIBRARY)
   const missed = []
   let reached = true
@@ -222,26 +239,28 @@ async function cacheLibrary(paths, { refresh = false } = {}) {
   // would fight the reader's own for the connection, and this is background
   // work with no deadline.
   for (const path of paths) {
+    const held = refresh ? undefined : await cache.match(path)
+    if (held && !(await outdated(held, revs[path]))) continue
     if (!reached) {
-      missed.push(path)
+      // A copy of an older version is still a copy: the piece opens.
+      if (!held) missed.push(path)
       continue
     }
     try {
-      if (!refresh && (await cache.match(path))) continue
       const response = await fetch(path)
       if (response.ok) {
         await cache.put(path, response)
       } else {
         // The stand is there and did not give this one. The copy held, if
         // any, stays; the rest of the fill goes on.
-        missed.push(path)
+        if (!held) missed.push(path)
       }
     } catch {
       // The stand went away mid-fill. What was cached stays cached, the rest
       // is not tried against a stand that is not there, and the next visit
       // home carries on from here.
       reached = false
-      missed.push(path)
+      if (!held) missed.push(path)
     }
   }
   // A refresh makes the cache equal to the index: a piece that left the
@@ -291,9 +310,9 @@ self.addEventListener('message', (event) => {
   // vault reaches a device that has not opened the piece since.
   const refresh = event.data.type === 'refresh-library'
   if (event.data.type !== 'cache-library' && !refresh) return
-  const { paths } = event.data
+  const { paths, revs } = event.data
   busy += 1
-  const fill = fills.then(() => cacheLibrary(paths, { refresh }))
+  const fill = fills.then(() => cacheLibrary(paths, { refresh, revs }))
   // A fill that failed outright must not stop the ones queued behind it.
   fills = fill.catch(() => undefined)
   event.waitUntil(

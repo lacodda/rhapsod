@@ -377,12 +377,11 @@ export function cacheLibrary(library: LibraryIndex, ids: Chosen): void {
 /**
  * Asks the worker to fetch the chosen shelves again and drop everything else.
  *
- * The ordinary fill skips what is already held, which is right for a
- * background job and wrong for a reader who knows a piece was edited in the
- * vault: the copy on the device would stay as it was until the piece
- * happened to be opened at home. It is also how a narrowed selection is
- * actually applied - the shelves no longer chosen leave the device here, in
- * the one place the reader asked for it. Returns false when there is no
+ * The ordinary fill fetches what is missing and what the index says has
+ * changed. This one takes nothing on trust, for a reader who wants to be sure
+ * before leaving. It is also how a narrowed selection is actually applied -
+ * the shelves no longer chosen leave the device here, in the one place the
+ * reader asked for it. Returns false when there is no
  * worker to ask, so the screen can say so rather than wait for nothing.
  */
 export function refreshLibrary(library: LibraryIndex, ids: Chosen): boolean {
@@ -402,10 +401,23 @@ export function paths(library: LibraryIndex, ids: Chosen): string[] {
   return ['/api/library', '/api/topics', ...wanted(library.pieces, ids).map((piece) => `/api/pieces/${piece.id}`)]
 }
 
+/**
+ * Which version of each piece the index speaks of, by path.
+ *
+ * So the worker can tell a copy the author has since rewritten from a current
+ * one. The fill used to skip whatever was held, and a phone went on carrying
+ * the text it first fetched until the piece happened to be opened at home.
+ */
+export function revs(library: LibraryIndex, ids: Chosen): Record<string, string> {
+  return Object.fromEntries(
+    wanted(library.pieces, ids).flatMap(({ id, rev }) => (rev === undefined ? [] : [[`${PIECE_PREFIX}${id}`, rev]])),
+  )
+}
+
 function post(type: 'cache-library' | 'refresh-library', library: LibraryIndex, ids: Chosen): boolean {
   const worker = navigator.serviceWorker?.controller
   if (!worker) return false
-  worker.postMessage({ type, paths: paths(library, ids) })
+  worker.postMessage({ type, paths: paths(library, ids), revs: revs(library, ids) })
   return true
 }
 

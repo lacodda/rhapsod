@@ -33,7 +33,7 @@ On iPhone and iPad the Home Screen app keeps its own storage, apart from Safari'
 - **the list of what is on the shelves** - without it the app cannot start away from home.
 - **the pieces themselves** - every piece on the shelves you keep.
 
-The first time, pieces arrive one by one in the background while the app is open at home; leave early and the next visit carries on. While pieces are missing, the line under the checks says why: they are being fetched, the stand went out of reach part way, or the stand would not give them.
+The first time, pieces arrive one by one in the background while the app is open at home; leave early and the next visit carries on. A piece the author has rewritten since is fetched again the same way, so opening the app at home is enough to take the current text along. While pieces are missing, the line under the checks says why: they are being fetched, the stand went out of reach part way, or the stand would not give them.
 
 Under **On this device**, `library` says what is held - `20 of 20 pieces held on 2 of 3 shelves` - and `waiting` how many of your changes have not reached the stand.
 
@@ -41,13 +41,13 @@ Under **On this device**, `library` says what is held - `20 of 20 pieces held on
 
 **Kept on this device** has a box per shelf. **All of them** is the default and includes shelves added later. Untick it and choose, say, `02 — History` and `19 — Letters`, leaving `01 — Paradoxes` at home; a shelf published later then waits until you tick it. The choice stays on this device.
 
-Shelves you add are fetched in the background. Shelves you remove stay until you press **Fetch the library again**, which refetches every kept piece and drops the rest. Press it before a trip if a piece was edited: away, you read the copy last fetched. The button waits until the device says the refresh is done; a second press cannot start another over it.
+Shelves you add are fetched in the background. Shelves you remove stay until you press **Fetch the library again**, which refetches every kept piece and drops the rest. The button waits until the device says the refresh is done; a second press cannot start another over it.
 
 A piece you do not keep is still listed, but away from home it answers *The library is out of reach. It comes back when you are home.*
 
 ## Read without a network
 
-Away from the stand, every kept piece opens, and so do **Keep this line** and **Report a misspelling** on a selection, **+ Write a note**, **How it landed**, **Keep this one**, **Mark as read**, and your place in the piece. Each is saved on the device and shown as done at once. **The reading**, the **Journal** and the stand's details need the stand.
+Away from the stand, every kept piece opens, and so do **Keep this line** and **Report a misspelling** on a selection, **+ Write a note**, **How it landed**, **Keep this one**, **Mark as read**, what to read next, and your place in the piece. Each is saved on the device and shown as done at once. **The reading**, the **Journal** and the stand's details need the stand.
 
 Your own marks - read pieces, notes, kept lines, bookmarks, today's cards - come from the stand when the app starts at home, and the device keeps the last of them. Started away from home, the app shows that copy with everything you have done since laid over it. Today's cards are worked out on the device, by its own calendar, from the schedule it brought from home - a card that comes due on the third day of a trip shows up on the third day. A card you answer away from home stays off the list until the stand hears the answer.
 

@@ -30,6 +30,13 @@ export interface PieceSummary {
   written: string | null
   words: number
   one_liner: string | null
+  /**
+   * Which version of the piece this is. Sent back with "read", so the stand
+   * knows which text that was, and compared with the copy the worker holds.
+   */
+  rev?: string
+  /** Where the links in its text lead: the path as written, and the id. */
+  links?: Record<string, string>
 }
 
 /**
@@ -72,6 +79,12 @@ export interface ReadingState {
   status: 'reading' | 'read'
   paragraph: number
   updated_at: string
+  /**
+   * For a finished piece whose text has changed since: the paragraphs that
+   * differ. Absent when it is the text that was read; empty when something
+   * changed and there is no paragraph to point at.
+   */
+  changed?: number[]
   read_at: string | null
 }
 
