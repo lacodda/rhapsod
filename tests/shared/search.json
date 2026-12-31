@@ -1,0 +1,292 @@
+{
+  "stems": {
+    "соль": "сол", "солью": "сол", "соли": "сол", "маятник": "маятник", "маятником": "маятник", "маятниках": "маятник",
+    "права": "прав", "правами": "прав", "елка": "елк", "елками": "елк", "говорил": "говор", "говорящий": "говоря",
+    "keeper": "keeper", "keepers": "keeper", "letters": "letter", "abbey": "abbey", "abbeys": "abbey", "skies": "sky", "added": "add", "generously": "generous",
+    "1888": "1888", "日本": "日本"
+  },
+  "library": [
+    {
+      "id": "01-paradoxes/the-liar",
+      "title": "Критянин говорит, что лжёт",
+      "paragraphs": ["Который год спорят об одной фразе.", "Он сказал: я лгу. Который из двух ответов верен?"],
+      "one_liner": "Фраза съела сама себя."
+    },
+    {
+      "id": "02-history/the-salt-road",
+      "title": "Соляная дорога",
+      "paragraphs": [
+        "Караван шёл сорок дней.",
+        "Проводник говорил, что соль не портится. Портятся записи о ней.",
+        "За мерку соли давали мерку золота, и никто не спорил."
+      ],
+      "one_liner": "Караван вёз не то, что стояло в книге.",
+      "reference": ["Путь через пустыню, XIV век."]
+    },
+    {
+      "id": "02-history/the-year-without-a-summer",
+      "title": "Год без лета",
+      "paragraphs": [
+        "В июне выпал снег, и старики сказали, что так уже было, а молодые им не поверили и вышли сеять во второй раз, потому что зерно ещё оставалось, а дороги засыпали золой и солью, чтобы телеги доходили хотя бы до мельницы, где их никто уже не ждал.",
+        "Лета не было. Осенью считали не урожай, а соседей."
+      ],
+      "one_liner": "Никто не посмотрел на небо."
+    },
+    {
+      "id": "03-people/jeanne",
+      "title": "Жанна д’Арк",
+      "paragraphs": ["Она взяла за́мок на рассвете."],
+      "song": ["рифма: замок - замок"]
+    },
+    {
+      "id": "19-letters/the-lighthouse",
+      "title": "The keeper's letters",
+      "paragraphs": [
+        "In 1888 the keeper wrote to the harbour every night.",
+        "He kept the answers in a tin box, sorted by the wind. The box outlived the lamp, the wind and the harbour itself, and the letters were still dry when somebody opened it in a kitchen a hundred miles away. Nobody there had heard of the lighthouse."
+      ],
+      "one_liner": "The lamp was for the ships. The letters were for one window."
+    },
+    {
+      "id": "21-food/the-salt-cellar",
+      "title": "Почему соль стояла посередине",
+      "paragraphs": ["Где соль, там и хозяин.", "Гостя сажали выше соли или ниже соли.", "Остальное решали до ужина."],
+      "one_liner": "Место за столом мерили солью."
+    }
+  ],
+  "notes": [
+    { "piece_id": "02-history/the-salt-road", "body": "Соль как валюта и как память.\n\nВернуться к колодцам.", "updated_at": "2026-09-04T19:12:00.000Z" },
+    { "piece_id": "21-food/the-salt-cellar", "body": "У них кот спал на столе", "updated_at": "2026-09-06T08:00:00.000Z" }
+  ],
+  "quotes": [
+    { "id": "q1", "piece_id": "02-history/the-salt-road", "paragraph": 1, "text": "Портятся записи о ней", "comment": "Про архив и про соль", "created_at": "2026-09-05T07:40:00.000Z" },
+    { "id": "q2", "piece_id": "90-gone/left-the-library", "paragraph": 4, "text": "The wind sorts the letters", "comment": null, "created_at": "2026-08-01T10:00:00.000Z" }
+  ],
+  "plan": [
+    { "id": "08-physics/foucault", "title": "Маятник Фуко", "section": "Physics" },
+    { "id": "07-inventions/pendulum-clock", "title": "Часы с маятником", "section": "Inventions" }
+  ],
+  "cases": [
+    {
+      "name": "every form of a word, the title first, then where it stands most",
+      "query": "соль",
+      "words": ["соль"],
+      "pieces": [
+        {"id": "21-food/the-salt-cellar", "title": "Почему [соль] стояла посередине", "places": 3, "part": "text", "paragraph": 0, "excerpt": "Где [соль], там и хозяин."},
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 2, "part": "text", "paragraph": 1, "excerpt": "Проводник говорил, что [соль] не портится. Портятся записи о ней."},
+        {"id": "02-history/the-year-without-a-summer", "title": "Год без лета", "places": 1, "part": "text", "paragraph": 0, "excerpt": "…оставалось, а дороги засыпали золой и [солью], чтобы телеги доходили хотя бы до мельницы, где их никто уже не ждал."}
+      ],
+      "yours": [
+        {"kind": "quote", "id": "q1", "piece": "02-history/the-salt-road", "excerpt": "Портятся записи о ней", "comment": "Про архив и про [соль]"},
+        {"kind": "note", "id": null, "piece": "02-history/the-salt-road", "excerpt": "[Соль] как валюта и как память. Вернуться к колодцам.", "comment": null}
+      ]
+    },
+    {
+      "name": "a word that stands somewhere is not taken for the beginning of another",
+      "query": "кот",
+      "words": ["кот"],
+      "yours": [
+        {"kind": "note", "id": null, "piece": "21-food/the-salt-cellar", "excerpt": "У них [кот] спал на столе", "comment": null}
+      ]
+    },
+    {
+      "name": "nor when it is a piece that has it",
+      "query": "мер",
+      "words": ["мер"],
+      "pieces": [
+        {"id": "21-food/the-salt-cellar", "title": "Почему соль стояла посередине", "places": 1, "part": "one_liner", "paragraph": null, "excerpt": "Место за столом [мерили] солью."}
+      ]
+    },
+    {
+      "name": "a word found nowhere is taken for the beginning of one",
+      "query": "карав",
+      "words": ["карав"],
+      "pieces": [
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 2, "part": "text", "paragraph": 0, "excerpt": "[Караван] шёл сорок дней."}
+      ]
+    },
+    {
+      "name": "a space after it says the word is finished",
+      "query": "карав ",
+      "words": ["карав"]
+    },
+    {
+      "name": "capitals and ё make no difference",
+      "query": "ЛЖЕТ",
+      "words": ["лжет"],
+      "pieces": [
+        {"id": "01-paradoxes/the-liar", "title": "Критянин говорит, что [лжёт]", "places": 0, "part": "title", "paragraph": null, "excerpt": "Фраза съела сама себя."}
+      ]
+    },
+    {
+      "name": "not in the beginning of a word either",
+      "query": "лже",
+      "words": ["лже"],
+      "pieces": [
+        {"id": "01-paradoxes/the-liar", "title": "Критянин говорит, что [лжёт]", "places": 0, "part": "title", "paragraph": null, "excerpt": "Фраза съела сама себя."}
+      ]
+    },
+    {
+      "name": "a word after an apostrophe is a word",
+      "query": "арк",
+      "words": ["арк"],
+      "pieces": [
+        {"id": "03-people/jeanne", "title": "Жанна д’[Арк]", "places": 0, "part": "title", "paragraph": null, "excerpt": ""}
+      ]
+    },
+    {
+      "name": "and the letter before it is not looked for",
+      "query": "д’Арк",
+      "words": ["арк"],
+      "pieces": [
+        {"id": "03-people/jeanne", "title": "Жанна д’[Арк]", "places": 0, "part": "title", "paragraph": null, "excerpt": ""}
+      ]
+    },
+    {
+      "name": "an accent over a vowel is not part of the word",
+      "query": "замок",
+      "words": ["замок"],
+      "pieces": [
+        {"id": "03-people/jeanne", "title": "Жанна д’Арк", "places": 2, "part": "text", "paragraph": 0, "excerpt": "Она взяла [за́мок] на рассвете."}
+      ]
+    },
+    {
+      "name": "two words that meet in a paragraph",
+      "query": "соль хозяин",
+      "words": ["соль", "хозяин"],
+      "pieces": [
+        {"id": "21-food/the-salt-cellar", "title": "Почему [соль] стояла посередине", "places": 1, "part": "text", "paragraph": 0, "excerpt": "Где [соль], там и [хозяин]."}
+      ]
+    },
+    {
+      "name": "two words that never meet: each paragraph with either is a place",
+      "query": "караван соль",
+      "words": ["караван", "соль"],
+      "pieces": [
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 4, "part": "text", "paragraph": 0, "excerpt": "[Караван] шёл сорок дней."}
+      ]
+    },
+    {
+      "name": "a common word is left out while another is there",
+      "query": "the keeper",
+      "words": ["keeper"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The [keeper]'s letters", "places": 1, "part": "text", "paragraph": 0, "excerpt": "In 1888 the [keeper] wrote to the harbour every night."}
+      ]
+    },
+    {
+      "name": "and looked for when it is all there is",
+      "query": "за",
+      "words": ["за"],
+      "pieces": [
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 1, "part": "text", "paragraph": 2, "excerpt": "[За] мерку соли давали мерку золота, и никто не спорил."},
+        {"id": "21-food/the-salt-cellar", "title": "Почему соль стояла посередине", "places": 1, "part": "one_liner", "paragraph": null, "excerpt": "Место [за] столом мерили солью."}
+      ]
+    },
+    {
+      "name": "the forms of an English word",
+      "query": "keepers letters",
+      "words": ["keepers", "letters"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The [keeper]'s [letters]", "places": 3, "part": "text", "paragraph": 0, "excerpt": "In 1888 the [keeper] wrote to the harbour every night."}
+      ]
+    },
+    {
+      "name": "a number",
+      "query": "1888",
+      "words": ["1888"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The keeper's letters", "places": 1, "part": "text", "paragraph": 0, "excerpt": "In [1888] the keeper wrote to the harbour every night."}
+      ]
+    },
+    {
+      "name": "the song seed is searched, and says that it is one",
+      "query": "рифма",
+      "words": ["рифма"],
+      "pieces": [
+        {"id": "03-people/jeanne", "title": "Жанна д’Арк", "places": 1, "part": "song", "paragraph": null, "excerpt": "[рифма]: замок - замок"}
+      ]
+    },
+    {
+      "name": "and the reference",
+      "query": "пустыня",
+      "words": ["пустыня"],
+      "pieces": [
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 1, "part": "reference", "paragraph": null, "excerpt": "Путь через [пустыню], XIV век."}
+      ]
+    },
+    {
+      "name": "the title alone: the line to remember stands under it",
+      "query": "солян",
+      "words": ["солян"],
+      "pieces": [
+        {"id": "02-history/the-salt-road", "title": "[Соляная] дорога", "places": 0, "part": "title", "paragraph": null, "excerpt": "Караван вёз не то, что стояло в книге."}
+      ]
+    },
+    {
+      "name": "the excerpt is where most of the words are, cut at a word",
+      "query": "wind harbour",
+      "words": ["wind", "harbour"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The keeper's letters", "places": 1, "part": "text", "paragraph": 1, "excerpt": "He kept the answers in a tin box, sorted by the [wind]. The box outlived the lamp, the [wind] and the [harbour] itself, and the letters were still dry when somebody…"}
+      ]
+    },
+    {
+      "name": "the excerpt begins with a sentence when one begins near",
+      "query": "lamp",
+      "words": ["lamp"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The keeper's letters", "places": 2, "part": "text", "paragraph": 1, "excerpt": "The box outlived the [lamp], the wind and the harbour itself, and the letters were still dry when somebody opened it in a kitchen a hundred miles away. Nobody…"}
+      ]
+    },
+    {
+      "name": "what was said about a kept line",
+      "query": "архив",
+      "words": ["архив"],
+      "yours": [
+        {"kind": "quote", "id": "q1", "piece": "02-history/the-salt-road", "excerpt": "Портятся записи о ней", "comment": "Про [архив] и про соль"}
+      ]
+    },
+    {
+      "name": "a kept line whose piece has left the library",
+      "query": "sorts",
+      "words": ["sorts"],
+      "pieces": [
+        {"id": "19-letters/the-lighthouse", "title": "The keeper's letters", "places": 1, "part": "text", "paragraph": 1, "excerpt": "He kept the answers in a tin box, [sorted] by the wind. The box outlived the lamp, the wind and the harbour itself, and the letters were still dry when somebody…"}
+      ],
+      "yours": [
+        {"kind": "quote", "id": "q2", "piece": "90-gone/left-the-library", "excerpt": "The wind [sorts] the letters", "comment": null}
+      ]
+    },
+    {
+      "name": "a topic nobody has written",
+      "query": "маятник",
+      "words": ["маятник"],
+      "topics": ["[Маятник] Фуко", "Часы с [маятником]"]
+    },
+    {
+      "name": "a word asked for twice is one word",
+      "query": "соль соли",
+      "words": ["соль"],
+      "pieces": [
+        {"id": "21-food/the-salt-cellar", "title": "Почему [соль] стояла посередине", "places": 3, "part": "text", "paragraph": 0, "excerpt": "Где [соль], там и хозяин."},
+        {"id": "02-history/the-salt-road", "title": "Соляная дорога", "places": 2, "part": "text", "paragraph": 1, "excerpt": "Проводник говорил, что [соль] не портится. Портятся записи о ней."},
+        {"id": "02-history/the-year-without-a-summer", "title": "Год без лета", "places": 1, "part": "text", "paragraph": 0, "excerpt": "…оставалось, а дороги засыпали золой и [солью], чтобы телеги доходили хотя бы до мельницы, где их никто уже не ждал."}
+      ],
+      "yours": [
+        {"kind": "quote", "id": "q1", "piece": "02-history/the-salt-road", "excerpt": "Портятся записи о ней", "comment": "Про архив и про [соль]"},
+        {"kind": "note", "id": null, "piece": "02-history/the-salt-road", "excerpt": "[Соль] как валюта и как память. Вернуться к колодцам.", "comment": null}
+      ]
+    },
+    {
+      "name": "nothing",
+      "query": "жираф",
+      "words": ["жираф"]
+    },
+    {
+      "name": "nothing asked for",
+      "query": "  «» ",
+      "words": []
+    }
+  ]
+}

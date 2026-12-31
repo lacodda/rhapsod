@@ -24,4 +24,5 @@ pub mod requests;
 pub mod restore;
 pub mod reviews;
 pub mod revisions;
+pub mod search;
 pub mod topics;

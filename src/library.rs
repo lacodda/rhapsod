@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::inline;
 use crate::revisions::digest;
+use crate::search::Index;
 
 /// Sections are directories named `NN — Title`: the number orders them, the
 /// title is what a reader sees. A directory without that shape is still a
@@ -75,7 +76,7 @@ const QUOTES: &[(char, char)] = &[
 ];
 
 /// One piece of the library, as the API returns it.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct Piece {
     /// Stable identifier derived from the path: `19-lyubov-i-pary/abelyar-i-eloiza`.
     pub id: String,
@@ -221,6 +222,8 @@ pub struct Library {
     /// Piece ids in reading order: by section, then by title within it. The
     /// order the app walks when it offers what to read next.
     order: Vec<String>,
+    /// Where each word stands, rebuilt with the rest.
+    index: Index,
 }
 
 impl Library {
@@ -313,9 +316,20 @@ impl Library {
             })
             .collect();
 
-        let mut library = Self { sections, pieces, order };
+        Ok(Self::shelved(sections, pieces, order))
+    }
+
+    /// A library of pieces already read, put in order.
+    fn shelved(sections: Vec<Section>, pieces: BTreeMap<String, Piece>, order: Vec<String>) -> Self {
+        let mut library = Self {
+            sections,
+            pieces,
+            order,
+            index: Index::default(),
+        };
         library.join();
-        Ok(library)
+        library.index = Index::of(library.order.iter().filter_map(|id| library.pieces.get(id)));
+        library
     }
 
     /// Works out where every wiki link of the library leads.
@@ -394,6 +408,26 @@ impl Library {
     #[must_use]
     pub fn piece(&self, id: &str) -> Option<&Piece> {
         self.pieces.get(id)
+    }
+
+    /// A library of pieces given in reading order, for the tests of what is
+    /// built on one.
+    #[cfg(test)]
+    pub(crate) fn of(pieces: Vec<Piece>) -> Self {
+        let order = pieces.iter().map(|piece| piece.id.clone()).collect();
+        Self::shelved(Vec::new(), pieces.into_iter().map(|piece| (piece.id.clone(), piece)).collect(), order)
+    }
+
+    /// The piece at a place in reading order.
+    #[must_use]
+    pub fn at(&self, place: usize) -> Option<&Piece> {
+        self.order.get(place).and_then(|id| self.pieces.get(id))
+    }
+
+    /// Where each word of the library stands.
+    #[must_use]
+    pub const fn index(&self) -> &Index {
+        &self.index
     }
 
     /// The paragraphs of a piece in which a reader's words stand, as the reader
@@ -784,6 +818,20 @@ fn transliterate(ch: char) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_file_saved_on_windows_is_the_same_piece() {
+        let read = |newline: &str| {
+            let dir = library();
+            let file = dir.path().join("19 — Любовь и пары/Абеляр и Элоиза.md");
+            let text = std::fs::read_to_string(&file).unwrap().replace('\n', newline);
+            std::fs::write(&file, text).unwrap();
+            Library::load(dir.path()).unwrap().piece("19-lyubov-i-pary/abelyar-i-eloiza").unwrap().clone()
+        };
+        let (unix, windows) = (read("\n"), read("\r\n"));
+        assert_eq!(windows.paragraphs, ["Париж, около 1132 года.", "Второй абзац."]);
+        assert_eq!(windows.rev, unix.rev, "the devices would fetch the same text again");
+    }
+
     /// A library laid out the way a published one is.
     fn library() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temporary directory");
@@ -818,20 +866,6 @@ mod tests {
     #[test]
     fn a_companion_file_is_not_a_novella() {
         // The ritual that returns the reader's marks writes these beside each
-    #[test]
-    fn a_file_saved_on_windows_is_the_same_piece() {
-        let read = |newline: &str| {
-            let dir = library();
-            let file = dir.path().join("19 — Любовь и пары/Абеляр и Элоиза.md");
-            let text = std::fs::read_to_string(&file).unwrap().replace('\n', newline);
-            std::fs::write(&file, text).unwrap();
-            Library::load(dir.path()).unwrap().piece("19-lyubov-i-pary/abelyar-i-eloiza").unwrap().clone()
-        };
-        let (unix, windows) = (read("\n"), read("\r\n"));
-        assert_eq!(windows.paragraphs, ["Париж, около 1132 года.", "Второй абзац."]);
-        assert_eq!(windows.rev, unix.rev, "the devices would fetch the same text again");
-    }
-
         // piece, and publishing carries them to the stand. Indexed as pieces,
         // they appeared on the shelf as one-minute novellas with no text -
         // which is what the owner saw, and what tests did not.

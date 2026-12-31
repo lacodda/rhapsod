@@ -30,6 +30,7 @@ use crate::report;
 use crate::requests;
 use crate::reviews;
 use crate::revisions::{self, Counts, Publication};
+use crate::search;
 use crate::topics::{self, Plan};
 
 #[derive(Clone)]
@@ -95,6 +96,7 @@ pub fn router_with(state: AppState, web_dir: &Path) -> Router {
         .route("/progress", get(read_progress))
         .route("/progress/{section}/{piece}", post(record_progress))
         .route("/next", get(what_next))
+        .route("/search", get(find))
         .route("/notes", get(read_notes))
         .route("/notes/{section}/{piece}", post(write_note))
         .route("/quotes", get(read_quotes).post(keep_quote))
@@ -880,6 +882,35 @@ struct Export {
     /// piece per day; the export carries the rows themselves, because a
     /// restore has to put back what was there and not a summary of it.
     openings: Vec<progress::Opening>,
+}
+
+/// What `GET /api/search` is asked.
+#[derive(Deserialize)]
+struct Sought {
+    #[serde(default)]
+    q: String,
+}
+
+/// Looks for words in the library, in the reader's own notes and kept lines,
+/// and in the plan of topics.
+///
+/// One question for all of them: "where was that about the salt" is asked by
+/// somebody who does not remember whether they read it or wrote it.
+async fn find(_: Reader, State(state): State<AppState>, axum::extract::Query(sought): axum::extract::Query<Sought>) -> Response {
+    let notes = match marks::notes(&state.pool, None).await {
+        Ok(notes) => notes,
+        Err(error) => return failed(&error, "the notes could not be read"),
+    };
+    let quotes = match marks::quotes(&state.pool, None).await {
+        Ok(quotes) => quotes,
+        Err(error) => return failed(&error, "the quotes could not be read"),
+    };
+    let Ok(plan) = state.plan.read() else {
+        return lock_poisoned();
+    };
+    with_library(&state, |library| {
+        Json(search::search(library, &plan, &notes, &quotes, &sought.q)).into_response()
+    })
 }
 
 /// What could be written: the author's plan, as shelves of topics.
@@ -2508,6 +2539,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_search_looks_through_what_was_read_and_what_was_written() {
+        let (web, content) = (web_root(), content_root());
+        std::fs::write(content.path().join("topics.md"), "## 08 - Physics\n- [ ] Июнь на Марсе\n").unwrap();
+        let library = Library::load(content.path()).unwrap();
+        let app = router(pool().await, web.path(), library, content.path().to_path_buf(), None);
+        let (status, _) = post(app.clone(), "/api/notes/02-istoriya/god-bez-leta", r#"{"body": "О каком июне речь?"}"#).await;
+        assert!(status.is_success(), "{status}");
+
+        // "июнь", as a browser sends it.
+        let asked = "/api/search?q=%D0%B8%D1%8E%D0%BD%D1%8C";
+        let (status, answer) = get_json(app.clone(), asked).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(answer["found"], json!({"pieces": 1, "yours": 1, "topics": 1}), "{answer}");
+        assert_eq!(answer["searched"], json!({"pieces": 1, "notes": 1, "quotes": 0}));
+        assert_eq!(answer["pieces"][0]["id"], "02-istoriya/god-bez-leta");
+        assert_eq!(answer["pieces"][0]["paragraph"], 0);
+        assert_eq!(answer["pieces"][0]["excerpt"], json!([{"text": "Июнь", "hit": true}, {"text": " 1816 года."}]));
+        assert_eq!(answer["yours"][0]["kind"], "note");
+        assert_eq!(answer["topics"][0]["title"][0], json!({"text": "Июнь", "hit": true}));
+
+        // What a publication brings is found from the moment it is served.
+        write_piece(content.path(), "02 — История", "Тихая гавань", "В июне сюда не заходят.");
+        post(app.clone(), "/api/reindex", "").await;
+        let (_, answer) = get_json(app.clone(), asked).await;
+        assert_eq!(answer["found"]["pieces"], 2);
+
+        // Nothing asked for is not an error: the field on the screen is empty
+        // more often than not.
+        let (status, answer) = get_json(app, "/api/search").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(answer["words"], json!([]));
+    }
+
+    #[tokio::test]
     async fn a_locked_stand_keeps_the_marks_to_itself() {
         // Notes and quotes are the reader's own words about what they read;
         // if the text is behind the password, these are too. This list
@@ -2527,6 +2592,7 @@ mod tests {
             "/api/pieces/02-istoriya/god-bez-leta",
             "/api/progress",
             "/api/next?after=x",
+            "/api/search?q=x",
             "/api/notes",
             "/api/quotes",
             "/api/topics",

@@ -13,6 +13,7 @@ Whether it asks for anything depends on how the stand was started. With no `RHAP
 | `GET /api/session`, `POST`, `DELETE` | Open. The app has to be able to ask whether it needs a password. |
 | `GET /api/library`, `/sections`, `/sections/{section}`, `/pieces/...` | Needs a session. |
 | `GET /api/progress`, `POST /api/progress/...`, `GET /api/next` | Needs a session. |
+| `GET /api/search` | Needs a session. It answers with the text of the library and the reader's own words. |
 | `GET /api/notes`, `POST /api/notes/...`, `/quotes`, `/quotes/{id}` | Needs a session. |
 | `GET /api/topics`, `GET /api/requests`, `POST`/`DELETE /api/requests/...`, `POST /api/requests/.../heard` | Needs a session. |
 | `GET /api/bookmarks`, `POST`/`DELETE /api/bookmarks/...` | Needs a session. |
@@ -587,6 +588,61 @@ curl 'http://127.0.0.1:8084/api/next?after=02-history/the-salt-road'
 If everything unread is on the shelf just finished, that shelf is the answer rather than nothing, and `next` and `on_shelf` are the same piece. The piece named by `after` is never the answer, whether or not it has been marked read: it is the one on the screen.
 
 `after` is optional; without it the first unread piece of the library is the answer. Within the rule, reading order decides, so the answer is the same on every device and does not shuffle underfoot.
+
+## `GET /api/search`
+
+Finds words in the library, in the reader's own notes and kept lines, and in the plan of topics.
+
+```sh
+curl -G http://127.0.0.1:8084/api/search --data-urlencode 'q=the salt'
+```
+
+```json
+{
+  "words": ["salt"],
+  "pieces": [
+    {
+      "id": "02-history/the-salt-road",
+      "title": [{"text": "The "}, {"text": "Salt", "hit": true}, {"text": " Road"}],
+      "places": 4,
+      "part": "text",
+      "paragraph": 1,
+      "excerpt": [{"text": "The guide said that "}, {"text": "salt", "hit": true}, {"text": " does not spoil. What is written about it does."}]
+    }
+  ],
+  "yours": [
+    {
+      "kind": "quote",
+      "id": "0f7c1c1e-5d0b-4a77-9a57-1f0a3f6f7d11",
+      "piece": "02-history/the-salt-road",
+      "paragraph": 1,
+      "excerpt": [{"text": "What is written about it does."}],
+      "comment": [{"text": "On archives, and on "}, {"text": "salt", "hit": true}, {"text": "."}],
+      "at": "2026-09-05T07:40:00.000Z"
+    }
+  ],
+  "topics": [],
+  "found": {"pieces": 1, "yours": 1, "topics": 0},
+  "searched": {"pieces": 17, "notes": 1, "quotes": 2}
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `words` | What was looked for, once the words that say nothing are out: `the` is not here. |
+| `pieces` | The pieces that hold every word, fifty at most. `places` counts the paragraphs they stand in, and is zero when only the title has them. `part` is where the excerpt is from: `text`, `one_liner`, `song`, `reference`, or `title` when nothing else has the words - then the excerpt is the line to remember. `paragraph` is the index reading positions use, for `text` alone. |
+| `yours` | The reader's notes and kept lines, newest first, fifty at most. `kind` is `note` or `quote`. A note has no `id` and no `paragraph`: there is one for a piece. The piece may have left the library since. |
+| `topics` | Topics of the plan that nobody has written yet, as in `/api/topics`. |
+| `found` | How many there are of each, shown or not. |
+| `searched` | What was looked through, which is what an empty answer is worth. |
+
+Text comes as runs, and `hit` marks the words that were found. An excerpt is cut to about 160 characters, from the beginning of a sentence when one is near.
+
+**A word is found in all its forms**, Russian and English alike: `letter` finds `letters`. Case makes no difference, nor does `ё` for `е` or a stress mark over a vowel. The last word may be unfinished: while it is found nowhere as it stands, it finds the words that begin with it. A space after it says it is finished.
+
+**The order**: more of the words in the title first, then pieces where the words meet in one paragraph, then pieces that have them in more places, then reading order.
+
+Without `q`, or with nothing in it but punctuation, the answer is empty and the status is still `200`.
 
 ## `GET /api/notes`
 
