@@ -69,7 +69,9 @@ curl http://127.0.0.1:8084/api/library
       "title": "The Salt Road",
       "written": "2026-08-30",
       "words": 953,
-      "one_liner": "The caravan never carried what the ledger said."
+      "one_liner": "The caravan never carried what the ledger said.",
+      "rev": "59a39b60eb381c13",
+      "links": {}
     },
     {
       "id": "19-letters/the-lighthouse-letters",
@@ -77,11 +79,20 @@ curl http://127.0.0.1:8084/api/library
       "title": "The Lighthouse Letters",
       "written": "2026-09-01",
       "words": 1012,
-      "one_liner": "The lamp was for ships. She lit it for him."
+      "one_liner": "The lamp was for ships. She lit it for him.",
+      "rev": "7d4a0c70c32a05bd",
+      "links": {"02 — History/The Salt Road": "02-history/the-salt-road"}
     }
   ]
 }
 ```
+
+| Field | Meaning |
+| --- | --- |
+| `rev` | Which version of the piece the stand serves: a digest of it as this API sends it. Equal means the copy a device holds is current; compare it and read nothing else into it, because a release that sends something new from the same file changes it too. |
+| `links` | Where the wiki links in the piece's text lead: the path as written, and the id of the piece it names. A path that names nothing on the shelves is not here, and its caption is the answer. |
+
+A link names a **file**, so the path is matched by the shelf's directory and the file name, not by the title. When the shelf it names does not have the file - the piece moved, or the link gives no shelf - the first piece in reading order with that file name answers, and after it the first with that title. A `#heading` and a trailing `.md` are not part of the name.
 
 One request rather than one per section. The app caches the library for offline reading, and a phone on a home network pays for round trips far more than for bytes.
 
@@ -127,7 +138,9 @@ curl http://127.0.0.1:8084/api/sections/19-letters
     "title": "The Lighthouse Letters",
     "written": "2026-09-01",
     "words": 1012,
-    "one_liner": "The lamp was for ships. She lit it for him."
+    "one_liner": "The lamp was for ships. She lit it for him.",
+    "rev": "7d4a0c70c32a05bd",
+    "links": {"02 — History/The Salt Road": "02-history/the-salt-road"}
   }
 ]
 ```
@@ -159,19 +172,22 @@ curl http://127.0.0.1:8084/api/pieces/19-letters/the-lighthouse-letters
   "title": "The Lighthouse Letters",
   "written": "2026-09-01",
   "words": 1012,
+  "rev": "7d4a0c70c32a05bd",
   "paragraphs": [
     [{ "text": "A rock off the coast, 1888." }],
     [
       { "text": "She writes to him from the mainland, " },
       { "text": "once a month", "strong": true },
-      { "text": ", whatever the sea allows - in *the* " },
+      { "text": ", whatever the sea allows - in " },
+      { "text": "the", "em": true },
+      { "text": " " },
       { "text": "keeper's hand", "em": true },
       { "text": "." }
     ]
   ],
   "neighbours": [
     [{ "text": "The Clockmaker's Bet", "link": "19 — Letters/The Clockmaker's Bet" }, { "text": " — another kind of waiting." }],
-    [{ "text": "The Salt Road — distance measured in a different unit." }]
+    [{ "text": "The Salt Road", "link": "02 — History/The Salt Road" }, { "text": " — distance measured in a different unit." }]
   ],
   "one_liner": "The lamp was for ships. She lit it for him.",
   "song": [[{ "text": "Situation:", "strong": true }, { "text": " she keeps the light going past the point of duty." }]],
@@ -181,6 +197,7 @@ curl http://127.0.0.1:8084/api/pieces/19-letters/the-lighthouse-letters
 
 | Field | Meaning |
 | --- | --- |
+| `rev` | Which version this is, as in the [index](#get-apilibrary). Sent back with "read", it tells the stand which text that was. |
 | `paragraphs` | The prose, one entry per paragraph, each a list of [runs](#runs-of-text). A list rather than one blob of markdown because reading position is an index into it, counted from zero. |
 | `neighbours` | Related pieces, as the author wrote them: free text, which may name a piece that does not exist yet. One list of runs per line. |
 | `one_liner` | The line meant to be remembered, normalised to end in a full stop. This is what a repetition card shows. `null` when the piece has none. |
@@ -198,7 +215,7 @@ The server reads the light markdown the format uses inside a line and sends what
 | `[[19 — Letters/The Clockmaker's Bet\|the bet]]` | `{"text": "the bet", "link": "19 — Letters/The Clockmaker's Bet"}` |
 | `[[19 — Letters/The Clockmaker's Bet]]` | the same, with the last segment of the path as the text |
 
-A marker that is not closed is text, as is an asterisk that is arithmetic (`2 * 3`) or inside a word. `link` is the path exactly as written: whether it leads to a piece is for the client to decide against the [library index](#get-apilibrary) it holds, so a piece published later turns an old caption into a link without the paragraph being fetched again.
+A marker that is not closed is text, as is an asterisk that is arithmetic (`2 * 3`) or inside a word. `link` is the path exactly as written; where it leads is in `links` of the piece's entry in the [library index](#get-apilibrary), and a path that is not there leads nowhere yet. Kept apart so that a piece published later turns an old caption into a link without the text being fetched again.
 
 Joining the `text` of a block's runs gives what a reader can select - which is what a [kept line](#post-apiquotes) and a [typo report](#post-apitypos) carry, and what [`GET /api/typos`](#get-apitypos) matches them against.
 
@@ -219,7 +236,42 @@ curl -X POST http://127.0.0.1:8084/api/reindex
 ```
 
 ```json
-{"pieces":2,"sections":2}
+{
+  "pieces": 3,
+  "sections": 2,
+  "changes": {"added": 1, "changed": 1, "moved": 0, "gone": 0},
+  "details": {
+    "added": [{"id": "02-history/the-long-winter", "title": "The Long Winter"}],
+    "changed": [{"id": "19-letters/the-lighthouse-letters", "title": "The Lighthouse Letters", "text": true, "paragraphs": 1, "of": 2}],
+    "moved": [],
+    "gone": []
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `pieces`, `sections` | What the stand serves now. |
+| `changes` | How many pieces differ from the publication before. Absent when that could not be recorded; the library is served all the same. |
+| `details` | Which ones. **For the reader only**: a caller without a session on a [locked stand](/rhapsod/guides/locking-a-stand/) gets the counts and no titles. |
+| `details.changed[].text` | Whether what a reader reads has changed. `false` when it is only the neighbours, the song seed or a declared field. |
+| `details.changed[].paragraphs`, `of` | How many paragraphs are new or rewritten, of how many. `0` with `text` true is a paragraph taken out, or a change in the title, the line to remember or the reference. |
+| `details.moved[]` | A file renamed: `from` and `to`, recognised by its text. What was read and noted stays under the old id. |
+| `details.gone` | Ids of the pieces that left. |
+
+The comparison is with what the database remembers of the library, so a restart between two publications loses nothing. The first library a database ever sees is not compared with anything.
+
+Asked for `text/plain`, the same answer comes as lines to print, which is how the publishing scripts ask:
+
+```sh
+curl -X POST http://127.0.0.1:8084/api/reindex -H 'accept: text/plain'
+```
+
+```
+3 pieces on 2 shelves
+1 new, 1 changed
+new      02-history/the-long-winter - The Long Winter
+changed  19-letters/the-lighthouse-letters - The Lighthouse Letters (1 of 2 paragraphs)
 ```
 
 This is what [the publishing scripts](/rhapsod/guides/publishing-content/) call after copying files onto the stand. The server holds the index in memory, so new files on disk are not yet a library: without this call they would wait for a restart.
@@ -394,7 +446,9 @@ curl http://127.0.0.1:8084/api/progress
       "status": "read",
       "paragraph": 0,
       "updated_at": "2026-09-02T10:36:35.611Z",
-      "read_at": "2026-09-02T10:36:35.611Z"
+      "read_at": "2026-09-02T10:36:35.611Z",
+      "read_text": "14fa9c71d7ba1a2b",
+      "changed": [0]
     }
   ],
   "stats": {"read": 1, "words": 1012, "streak": 1},
@@ -415,6 +469,8 @@ A reader who has touched nothing gets the same shape with nothing in it:
 | `pieces[].paragraph` | Index into the piece's `paragraphs` array, not a pixel offset. |
 | `pieces[].updated_at` | When the row was last touched. This is what orders `continue_with`. |
 | `pieces[].read_at` | The day the piece was finished; `null` while it is being read. Set once - re-reading does not move it. |
+| `pieces[].read_text` | Which text was read: a digest, there so that an export carries it. Absent while the piece is being read. |
+| `pieces[].changed` | For a finished piece whose text is no longer the one that was read: the indexes of the paragraphs that differ. Empty when something changed and there is no paragraph to point at. **Absent when nothing changed**, which is the ordinary case. |
 | `stats.read` | Pieces finished. |
 | `stats.words` | Words in the pieces finished, counted from the library rather than from a stored column, so a piece that was rewritten counts as what it is now. |
 | `stats.streak` | Consecutive days with at least one piece finished, ending today or yesterday. |
@@ -439,7 +495,7 @@ curl -X POST http://127.0.0.1:8084/api/progress/02-history/the-salt-road \
 
 ```sh
 curl -X POST http://127.0.0.1:8084/api/progress/19-letters/the-lighthouse-letters \
-  -H 'content-type: application/json' -d '{"read":true}'
+  -H 'content-type: application/json' -d '{"read":true,"rev":"7d4a0c70c32a05bd"}'
 ```
 
 **That a piece was opened** - an empty object, which starts a row without claiming a position:
@@ -455,9 +511,12 @@ Every opening is also written to a log of its own, including a return to a piece
 | --- | --- |
 | `paragraph` | Index of the paragraph last seen. |
 | `read` | `true` finishes the piece, `false` puts it back to being read. |
+| `rev` | With `read`: which version of the piece was on the screen. |
 | `marked_at` | When the device recorded this, as an ISO 8601 timestamp. |
 
-All three fields are optional, and the first two may be sent at once.
+All of them are optional, and the first two may be sent at once.
+
+`rev` is what makes "changed since you read it" true of a piece read on the road. A phone finishes the copy it holds and delivers the report days later, when the stand may serve another text; what was read is the one the phone had. Left out, or naming a version this stand never served, it means the text being served. Finishing a finished piece takes the new `rev`, and with it the `changed` of the piece goes.
 
 `marked_at` is what makes an offline queue safe ([ADR 0003](https://github.com/lacodda/rhapsod/blob/main/docs/adr/0003-offline-first.md)). The app writes changes locally and delivers them when it can reach the stand, so a report can arrive long after it was made - and **a report older than what is stored is dropped**. Without it, a piece marked unread on a train would be undone by the "read" it was undoing, simply because the other device's report happened to arrive first.
 
@@ -496,31 +555,38 @@ curl -X POST http://127.0.0.1:8084/api/progress/02-history/nope \
 
 ## `GET /api/next`
 
-What to read next: an unread piece, **preferring another shelf**.
+What to read next: an unread piece, **preferring another shelf**. The app does not ask this - it applies the same rule to the index and the reading state it holds, so the offer is there on a train - and the endpoint is for everything else that wants to know.
 
 ```sh
 curl 'http://127.0.0.1:8084/api/next?after=02-history/the-salt-road'
 ```
 
 ```json
-{"next":{"id":"19-letters/the-lighthouse-letters","one_liner":"The lamp was for ships. She lit it for him.","section":"19-letters","title":"The Lighthouse Letters","words":1012,"written":"2026-09-01"}}
+{
+  "next": {
+    "id": "19-letters/the-lighthouse-letters",
+    "section": "19-letters",
+    "title": "The Lighthouse Letters",
+    "written": "2026-09-01",
+    "words": 1012,
+    "one_liner": "The lamp was for ships. She lit it for him.",
+    "rev": "7d4a0c70c32a05bd",
+    "links": {"02 — History/The Salt Road": "02-history/the-salt-road"}
+  },
+  "on_shelf": null
+}
 ```
 
-`after` names the piece just finished, so the answer can come from somewhere else. Reading straight down one shelf turns thirty pieces about paradoxes into a textbook, and the format is built for the opposite.
+| Field | Meaning |
+| --- | --- |
+| `next` | The offer, with the fields `/api/library` gives; `null` when nothing else is unread. |
+| `on_shelf` | The next unread piece on the shelf just read, for a reader who wants to stay. `null` when the shelf has none, and without `after`. |
 
-If everything unread is on the shelf just finished, that shelf is the answer rather than nothing:
+`after` names the piece just finished, so the answer can come from somewhere else. Reading straight down one shelf turns thirty pieces about paradoxes into a textbook, and the format is built for the opposite. The shelves are walked on from the one just read, and round again from the last, so a reader who follows the offer passes through all of them.
 
-```sh
-curl 'http://127.0.0.1:8084/api/next?after=19-letters/the-lighthouse-letters'
-```
+If everything unread is on the shelf just finished, that shelf is the answer rather than nothing, and `next` and `on_shelf` are the same piece. The piece named by `after` is never the answer, whether or not it has been marked read: it is the one on the screen.
 
-```json
-{"next":{"id":"02-history/the-salt-road","one_liner":"The caravan never carried what the ledger said.","section":"02-history","title":"The Salt Road","words":953,"written":"2026-08-30"}}
-```
-
-`after` is optional; without it every unread piece is a candidate. With nothing unread left the answer is `{"next":null}`, which the app renders as "That was the last unread piece" rather than as an error.
-
-Within the preference, reading order decides, so the answer is the same on every device and does not shuffle underfoot. The piece comes back with the same fields `/api/library` gives, but serialised in alphabetical order rather than that endpoint's declared order; read them by name.
+`after` is optional; without it the first unread piece of the library is the answer. Within the rule, reading order decides, so the answer is the same on every device and does not shuffle underfoot.
 
 ## `GET /api/notes`
 
@@ -1383,7 +1449,7 @@ curl http://127.0.0.1:8084/api/export
 | --- | --- |
 | `exported_at` | When the snapshot was taken, so a vault knows what it is merging. |
 | `version` | The server that produced it. |
-| `reading` | The rows `GET /api/progress` returns as `pieces`, without the derived statistics. |
+| `reading` | The rows `GET /api/progress` returns as `pieces`, without `changed` and the statistics, which are derived. |
 | `notes` | What `GET /api/notes` returns. |
 | `quotes` | What `GET /api/quotes` returns. |
 | `reactions` | What `GET /api/reactions` returns. |

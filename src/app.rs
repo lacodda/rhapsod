@@ -6,7 +6,7 @@ use std::sync::{Arc, RwLock};
 use axum::{
     Json, Router,
     extract::{Path as UrlPath, State},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
@@ -24,10 +24,12 @@ use crate::journal;
 use crate::library::{Library, PieceSummary, Section};
 use crate::marks;
 use crate::moment::{self, Moment};
+use crate::next;
 use crate::progress;
 use crate::report;
 use crate::requests;
 use crate::reviews;
+use crate::revisions::{self, Counts, Publication};
 use crate::topics::{self, Plan};
 
 #[derive(Clone)]
@@ -291,7 +293,7 @@ async fn piece(_: Reader, State(state): State<AppState>, UrlPath((section, piece
 /// Called by the publishing script after it copies new files onto the stand.
 /// It is the one endpoint that changes what the server holds, and it changes
 /// nothing on disk: the library is read, never written (ADR 0002).
-async fn reindex(State(state): State<AppState>) -> Response {
+async fn reindex(caller: Option<Reader>, State(state): State<AppState>, headers: HeaderMap) -> Response {
     let content_dir = state.content_dir.clone();
     let loaded = tokio::task::spawn_blocking(move || Library::load(&content_dir)).await;
 
@@ -304,6 +306,18 @@ async fn reindex(State(state): State<AppState>) -> Response {
         Err(error) => {
             tracing::error!(%error, "the reindex task failed");
             return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "the library could not be read" }))).into_response();
+        }
+    };
+
+    // Recorded before it is served, so the first reader to ask is told of a
+    // change along with the text that has it. A record that could not be made
+    // does not hold the publication up: the files are on the stand, and what
+    // is lost is the account of what differs.
+    let publication = match revisions::settle(&state.pool, &library).await {
+        Ok(publication) => Some(publication),
+        Err(error) => {
+            tracing::warn!(%error, "what this publication changed could not be recorded");
+            None
         }
     };
 
@@ -326,8 +340,60 @@ async fn reindex(State(state): State<AppState>) -> Response {
     if let Ok(mut stamped) = state.indexed_at.write() {
         *stamped = std::time::Instant::now();
     }
-    tracing::info!(pieces, sections, "library reindexed");
-    Json(json!({ "pieces": pieces, "sections": sections })).into_response()
+    let summary = publication.as_ref().map(Publication::summary);
+    tracing::info!(pieces, sections, changes = summary.as_deref(), "library reindexed");
+
+    // Names are for the reader. The endpoint is open so that a publishing
+    // script needs no password, and on a locked stand the title of a piece is
+    // as much behind the door as its text; a stranger is told how many.
+    let named = caller.is_some();
+    if wants_text(&headers) {
+        let mut text = format!(
+            "{pieces} {} on {sections} {}\n",
+            if pieces == 1 { "piece" } else { "pieces" },
+            if sections == 1 { "shelf" } else { "shelves" },
+        );
+        if let Some(publication) = &publication {
+            text.push_str(&publication.summary());
+            text.push('\n');
+            if named {
+                text.push_str(&publication.named());
+            }
+        }
+        return text.into_response();
+    }
+    Json(Reindexed {
+        pieces,
+        sections,
+        changes: publication.as_ref().map(Publication::counts),
+        details: publication.filter(|_| named),
+    })
+    .into_response()
+}
+
+/// What a reindex answers.
+///
+/// The two counts come first and stay first: a script written before the rest
+/// existed takes the first number of the answer for the number of pieces.
+#[derive(Serialize)]
+struct Reindexed {
+    pieces: usize,
+    sections: usize,
+    /// How many pieces differ from the publication before; absent when that
+    /// could not be recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changes: Option<Counts>,
+    /// Which ones, for the reader only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<Publication>,
+}
+
+/// Whether the caller asked for lines to print rather than for JSON.
+fn wants_text(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT)
+        .and_then(|accept| accept.to_str().ok())
+        .is_some_and(|accept| accept.trim_start().starts_with("text/plain"))
 }
 
 /// Reads the index for the length of one response.
@@ -475,10 +541,22 @@ async fn sign_out_everywhere(_: Reader, State(state): State<AppState>) -> Respon
     }
 }
 
+/// Where the reader is in one piece, and whether it has changed since.
+#[derive(Serialize)]
+struct Standing {
+    #[serde(flatten)]
+    state: progress::State,
+    /// For a finished piece whose text is not the one that was read: the
+    /// paragraphs that differ, counted from zero. Absent when nothing did;
+    /// empty when something did and there is no paragraph to point at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed: Option<Vec<usize>>,
+}
+
 /// Everything the reader has read, and what it adds up to.
 #[derive(Serialize)]
 struct Progress {
-    pieces: Vec<progress::State>,
+    pieces: Vec<Standing>,
     stats: progress::Stats,
     /// The piece to continue, if there is one.
     continue_with: Option<String>,
@@ -509,6 +587,19 @@ async fn read_progress(_: Reader, State(state): State<AppState>) -> Response {
         Err(error) => return failed(&error, "the reading state could not be read"),
     };
 
+    // The mark is worth having and not worth losing the progress over.
+    let mut changed = revisions::changed_since_read(&state.pool, &library).await.unwrap_or_else(|error| {
+        tracing::warn!(%error, "could not work out which pieces changed after they were read");
+        std::collections::BTreeMap::new()
+    });
+    let pieces = pieces
+        .into_iter()
+        .map(|state| Standing {
+            changed: changed.remove(&state.piece_id),
+            state,
+        })
+        .collect();
+
     Json(Progress {
         pieces,
         stats: totals,
@@ -524,6 +615,11 @@ struct Moved {
     paragraph: Option<i64>,
     /// Set to finish or unfinish the piece.
     read: Option<bool>,
+    /// Which version of the piece was on the screen, as its `rev`. A piece
+    /// finished on a train is reported after it may have changed at home, and
+    /// what was read is the version the phone had. Absent from an app older
+    /// than the field, which is taken to have read what the stand serves.
+    rev: Option<String>,
     /// When the device recorded this, so a report drained from an offline
     /// queue does not overwrite a newer one (ADR 0003). Absent from a report
     /// sent live, which is the same thing as "now".
@@ -540,14 +636,15 @@ async fn record_progress(_: Reader, State(state): State<AppState>, UrlPath((sect
 
     // A report about a piece that is not in the library is a stale phone or a
     // typed URL; storing it would leave rows no screen can ever show.
-    {
+    let piece = {
         let Ok(library) = state.library.read() else {
             return lock_poisoned();
         };
-        if library.piece(&id).is_none() {
-            return not_found("no such piece");
+        match library.piece(&id) {
+            Some(piece) => piece.clone(),
+            None => return not_found("no such piece"),
         }
-    }
+    };
 
     let marked_at = moment::text(moved.marked_at.as_ref());
 
@@ -562,7 +659,11 @@ async fn record_progress(_: Reader, State(state): State<AppState>, UrlPath((sect
     }
 
     if let Some(read) = moved.read {
-        if let Err(error) = progress::set_read(&state.pool, &id, read, marked_at).await {
+        let text = match revisions::text_of(&state.pool, &piece, moved.rev.as_deref()).await {
+            Ok(text) => text,
+            Err(error) => return failed(&error, "the version that was read could not be looked up"),
+        };
+        if let Err(error) = progress::set_read(&state.pool, &id, read, marked_at, Some(&text)).await {
             return failed(&error, "the reading state could not be saved");
         }
         // Finishing a piece enrols it in the schedule and unfinishing takes it
@@ -586,10 +687,8 @@ struct After {
 
 /// What to read next.
 ///
-/// The default is an unread piece from another shelf: reading straight down
-/// one shelf turns thirty pieces about paradoxes into a textbook, and the
-/// format is built for the opposite. Within that, reading order decides, so
-/// the answer is the same on every device and does not shuffle underfoot.
+/// The rule is in [`next`]. The app applies the same one to what it holds, on
+/// the road and at home, so the offer does not depend on where it was asked.
 async fn what_next(_: Reader, State(state): State<AppState>, axum::extract::Query(after): axum::extract::Query<After>) -> Response {
     let touched = match progress::all(&state.pool, None).await {
         Ok(states) => states,
@@ -598,20 +697,7 @@ async fn what_next(_: Reader, State(state): State<AppState>, axum::extract::Quer
     let read: std::collections::HashSet<String> = touched.into_iter().filter(|row| row.status == "read").map(|row| row.piece_id).collect();
 
     with_library(&state, |library| {
-        let current_section = after.after.as_deref().and_then(|id| library.piece(id)).map(|piece| piece.section.clone());
-
-        let summaries = library.summaries();
-        let unread: Vec<&PieceSummary> = summaries.iter().filter(|piece| !read.contains(&piece.id)).collect();
-
-        // Another shelf first; if everything unread is on this one, the shelf
-        // itself is the answer rather than nothing.
-        let pick = unread
-            .iter()
-            .find(|piece| current_section.as_deref() != Some(piece.section.as_str()))
-            .or_else(|| unread.first())
-            .map(|piece| (*piece).clone());
-
-        Json(json!({ "next": pick })).into_response()
+        Json(next::pick(&library.summaries(), &read, after.after.as_deref())).into_response()
     })
 }
 
@@ -1553,7 +1639,8 @@ mod tests {
         assert_eq!(body["next"]["section"], "19-lyubov-i-pary");
 
         // With everything else read, the shelf just finished is the answer
-        // rather than nothing at all.
+        // rather than nothing at all - its other piece, never the one the
+        // reader has on the screen.
         app.clone()
             .oneshot(
                 Request::post("/api/progress/19-lyubov-i-pary/abelyar-i-eloiza")
@@ -1563,8 +1650,163 @@ mod tests {
             )
             .await
             .unwrap();
+        let (_, body) = get_json(app.clone(), "/api/next?after=02-istoriya/god-bez-leta").await;
+        assert_eq!(
+            body,
+            serde_json::json!({ "next": null, "on_shelf": null }),
+            "the piece on the screen was offered as the next one"
+        );
+
+        write_piece(content.path(), "02 — История", "Соляная дорога", "Караван.");
+        app.clone().oneshot(Request::post("/api/reindex").body(Body::empty()).unwrap()).await.unwrap();
         let (_, body) = get_json(app, "/api/next?after=02-istoriya/god-bez-leta").await;
-        assert_eq!(body["next"]["id"], "02-istoriya/god-bez-leta");
+        assert_eq!(body["next"]["id"], "02-istoriya/solyanaya-doroga");
+        assert_eq!(body["on_shelf"]["id"], "02-istoriya/solyanaya-doroga");
+    }
+
+    async fn post_json(app: &Router, uri: &str, body: &str) -> StatusCode {
+        app.clone()
+            .oneshot(
+                Request::post(uri)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+    }
+
+    /// A reindex as a script asks for it: the lines, and the cookie if any.
+    async fn publish(app: &Router, cookie: Option<&str>) -> String {
+        let mut request = Request::post("/api/reindex").header("accept", "text/plain");
+        if let Some(cookie) = cookie {
+            request = request.header("cookie", cookie);
+        }
+        let response = app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_piece_rewritten_after_it_was_read_says_so() {
+        let (web, content) = (web_root(), content_root());
+        let app = app(&web, &content, pool().await);
+        publish(&app, None).await;
+        assert_eq!(
+            post_json(&app, "/api/progress/02-istoriya/god-bez-leta", r#"{"read":true}"#).await,
+            StatusCode::NO_CONTENT
+        );
+        let (_, body) = get_json(app.clone(), "/api/progress").await;
+        assert!(body["pieces"][0].get("changed").is_none(), "a piece just read was called changed: {body}");
+
+        write_piece(content.path(), "02 — История", "Год без лета", "Июнь 1816 года.\n\nСнег в июле.");
+        publish(&app, None).await;
+        let (_, body) = get_json(app.clone(), "/api/progress").await;
+        assert_eq!(
+            body["pieces"][0]["changed"],
+            serde_json::json!([1]),
+            "the added paragraph was not named: {body}"
+        );
+        assert_eq!(body["pieces"][0]["status"], "read", "a change must not unread the piece");
+
+        // Read again as it is now, and the mark is gone; the day it was
+        // finished stays the first one.
+        let finished = body["pieces"][0]["read_at"].clone();
+        post_json(&app, "/api/progress/02-istoriya/god-bez-leta", r#"{"read":true}"#).await;
+        let (_, body) = get_json(app, "/api/progress").await;
+        assert!(body["pieces"][0].get("changed").is_none(), "the mark outlived the reading: {body}");
+        assert_eq!(body["pieces"][0]["read_at"], finished);
+    }
+
+    #[tokio::test]
+    async fn a_phone_that_read_the_old_text_is_told_of_the_new_one() {
+        // Finished on the train on the copy the phone held, delivered after
+        // the author published another version at home.
+        let (web, content) = (web_root(), content_root());
+        let app = app(&web, &content, pool().await);
+        publish(&app, None).await;
+        let (_, held) = get_json(app.clone(), "/api/pieces/02-istoriya/god-bez-leta").await;
+        let rev = held["rev"].as_str().expect("a piece says which version it is");
+
+        write_piece(content.path(), "02 — История", "Год без лета", "Июнь 1817 года.");
+        publish(&app, None).await;
+        post_json(&app, "/api/progress/02-istoriya/god-bez-leta", &format!(r#"{{"read":true,"rev":"{rev}"}}"#)).await;
+
+        let (_, body) = get_json(app, "/api/progress").await;
+        assert_eq!(
+            body["pieces"][0]["changed"],
+            serde_json::json!([0]),
+            "the phone was taken to have read a text it never had: {body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn publishing_answers_with_what_it_changed() {
+        let (web, content) = (web_root(), content_root());
+        let app = app(&web, &content, pool().await);
+        let first = publish(&app, None).await;
+        assert_eq!(
+            first,
+            "1 piece on 1 shelf\nthe first library this stand has seen; the next publication is compared with it\n"
+        );
+        assert_eq!(publish(&app, None).await, "1 piece on 1 shelf\nnothing changed since the last publication\n");
+
+        write_piece(content.path(), "19 — Любовь и пары", "Абеляр и Элоиза", "Париж.");
+        write_piece(content.path(), "02 — История", "Год без лета", "Июнь 1816 года.\n\nСнег в июле.");
+        assert_eq!(
+            publish(&app, None).await,
+            "2 pieces on 2 shelves\n1 new, 1 changed\n\
+             new      19-lyubov-i-pary/abelyar-i-eloiza - Абеляр и Элоиза\n\
+             changed  02-istoriya/god-bez-leta - Год без лета (1 of 2 paragraphs)\n"
+        );
+
+        // The JSON answer opens with the two counts it always had: a script
+        // written before the rest takes the first number for the pieces.
+        std::fs::remove_file(content.path().join("19 — Любовь и пары").join("Абеляр и Элоиза.md")).unwrap();
+        let response = app.oneshot(Request::post("/api/reindex").body(Body::empty()).unwrap()).await.unwrap();
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        assert!(body.starts_with(r#"{"pieces":1,"sections":1,"#), "{body}");
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body["changes"], serde_json::json!({ "added": 0, "changed": 0, "moved": 0, "gone": 1 }));
+        assert_eq!(body["details"]["gone"], serde_json::json!(["19-lyubov-i-pary/abelyar-i-eloiza"]));
+    }
+
+    #[tokio::test]
+    async fn a_stranger_who_reindexes_a_locked_stand_learns_no_title() {
+        let (web, content) = (web_root(), content_root());
+        let pool = pool().await;
+        let library = Library::load(content.path()).unwrap();
+        let hash = auth::hash("correct horse").unwrap();
+        let app = router(pool, web.path(), library, content.path().to_path_buf(), Some(hash));
+        publish(&app, None).await;
+
+        write_piece(content.path(), "19 — Любовь и пары", "Абеляр и Элоиза", "Париж.");
+        assert_eq!(
+            publish(&app, None).await,
+            "2 pieces on 2 shelves\n1 new\n",
+            "a title went to somebody not signed in"
+        );
+        write_piece(content.path(), "19 — Любовь и пары", "Абеляр и Элоиза", "Не Париж.");
+        let response = app.clone().oneshot(Request::post("/api/reindex").body(Body::empty()).unwrap()).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(body["changes"]["changed"], 1);
+        assert!(body.get("details").is_none(), "a title went to somebody not signed in: {body}");
+
+        // The same script with a session is told which.
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/api/session")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"password":"correct horse"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string();
+        write_piece(content.path(), "19 — Любовь и пары", "Абеляр и Элоиза", "Снова Париж.");
+        assert!(publish(&app, Some(&cookie)).await.contains("Абеляр и Элоиза (rewritten)"));
     }
 
     #[tokio::test]

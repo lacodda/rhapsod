@@ -286,7 +286,7 @@ mod tests {
         let url = format!("sqlite://{}?mode=rwc", path.display());
         let pool = crate::db::connect(&url).await.expect("a database");
         // Something worth backing up, so an empty file cannot pass for a copy.
-        crate::progress::set_read(&pool, "a/b", true, None).await.unwrap();
+        crate::progress::set_read(&pool, "a/b", true, None, None).await.unwrap();
         pool
     }
 

@@ -8,7 +8,7 @@
 use anyhow::{Context, Result};
 use argon2::password_hash::phc::PasswordHash;
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -303,6 +303,18 @@ impl FromRequestParts<AppState> for Reader {
                     .into_response())
             }
         }
+    }
+}
+
+/// For the one endpoint that answers strangers and tells a reader more.
+///
+/// A session that cannot be checked makes a stranger, not an error: what the
+/// endpoint does for everybody does not depend on who is asking.
+impl OptionalFromRequestParts<AppState> for Reader {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Option<Self>, Self::Rejection> {
+        Ok(<Self as FromRequestParts<AppState>>::from_request_parts(parts, state).await.ok())
     }
 }
 

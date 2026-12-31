@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::inline;
+use crate::revisions::digest;
 
 /// Sections are directories named `NN — Title`: the number orders them, the
 /// title is what a reader sees. A directory without that shape is still a
@@ -86,6 +87,10 @@ pub struct Piece {
     pub written: Option<String>,
     /// Word count of the body as the file declares it, or as counted.
     pub words: usize,
+    /// Which version this is: a digest of the piece as the API sends it. A
+    /// device compares it with the copy it holds, and sends it back with
+    /// "read", so the stand knows which text that was.
+    pub rev: String,
     /// The prose, one block of markdown per paragraph. Reading position is an
     /// index into this, which is why it is a list and not one blob of
     /// markdown. Sent as runs of text ([`inline`]): what a reader sees is
@@ -106,6 +111,27 @@ pub struct Piece {
     /// story and reads as a card rather than as a last paragraph.
     #[serde(serialize_with = "inline::as_runs")]
     pub reference: Vec<String>,
+    /// The file's name without its extension: what a wiki link calls the
+    /// piece, which its title need not be.
+    #[serde(skip)]
+    pub file: String,
+    /// A digest of what a reader reads: the title, the prose, the line to
+    /// remember and the reference, as they look on the screen. Neighbours and
+    /// the song seed are left out, because a library that grows adds to them
+    /// without a word of the piece changing.
+    #[serde(skip)]
+    pub text_digest: String,
+    /// A digest of each paragraph of the prose, in order.
+    #[serde(skip)]
+    pub paragraph_digests: Vec<String>,
+    /// A digest of the file, which tells a piece its author changed from one
+    /// this release only reads differently.
+    #[serde(skip)]
+    pub source: String,
+    /// Where its wiki links lead: the path as written, and the id of the piece
+    /// it names. A path that names nothing on the shelves is not here.
+    #[serde(skip)]
+    pub links: BTreeMap<String, String>,
 }
 
 /// A paragraph of a piece in which a reader's words were found.
@@ -119,7 +145,7 @@ pub struct Found {
 }
 
 /// A piece without its text: what a list of pieces needs and no more.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct PieceSummary {
     pub id: String,
     pub section: String,
@@ -127,9 +153,39 @@ pub struct PieceSummary {
     pub written: Option<String>,
     pub words: usize,
     pub one_liner: Option<String>,
+    /// Which version of the piece the stand serves; see [`Piece::rev`].
+    pub rev: String,
+    /// Where the links in its text lead; see [`Piece::links`]. Here rather
+    /// than with the text: a piece published later turns an old caption into
+    /// a link on every device that has fetched the index since, and the index
+    /// alone is enough to say what leads to a piece as well as from it.
+    pub links: BTreeMap<String, String>,
 }
 
 impl Piece {
+    /// Works out which version of the piece this is, once its text is in
+    /// place.
+    fn stamp(&mut self) -> Result<()> {
+        let seen = |block: &String| inline::collapse(&inline::visible(block));
+        let prose: Vec<String> = self.paragraphs.iter().map(seen).collect();
+        self.paragraph_digests = prose.iter().map(|paragraph| digest(paragraph)).collect();
+
+        // A blank line between the blocks, so that words moved from the end
+        // of one to the start of the next are a change.
+        let mut read = vec![self.title.clone()];
+        read.extend(prose);
+        read.extend(self.one_liner.clone());
+        read.extend(self.reference.iter().map(seen));
+        self.text_digest = digest(&read.join("\n\n"));
+
+        // Of what is sent, not of the file: a stand that learns to read the
+        // format better sends something else from the same file, and the copies
+        // on the devices are out of date all the same.
+        self.rev = String::new();
+        self.rev = digest(&serde_json::to_string(self).context("the piece could not be written as JSON")?);
+        Ok(())
+    }
+
     fn summary(&self) -> PieceSummary {
         PieceSummary {
             id: self.id.clone(),
@@ -138,6 +194,8 @@ impl Piece {
             written: self.written.clone(),
             words: self.words,
             one_liner: self.one_liner.clone(),
+            rev: self.rev.clone(),
+            links: self.links.clone(),
         }
     }
 }
@@ -255,7 +313,63 @@ impl Library {
             })
             .collect();
 
-        Ok(Self { sections, pieces, order })
+        let mut library = Self { sections, pieces, order };
+        library.join();
+        Ok(library)
+    }
+
+    /// Works out where every wiki link of the library leads.
+    ///
+    /// Done here, once, for all of them: the app used to do it, by looking for
+    /// a piece whose *title* was the last segment of the path. A link names a
+    /// file, the title comes from the frontmatter, and in a library that lets
+    /// the two differ the link was drawn as plain text, as if the piece had
+    /// never been written.
+    fn join(&mut self) {
+        // By file name, for a link that names no shelf or one the piece has
+        // left; the first in reading order answers for a name used twice.
+        let mut by_name: BTreeMap<String, &str> = BTreeMap::new();
+        let mut by_title: BTreeMap<&str, &str> = BTreeMap::new();
+        for piece in self.order.iter().filter_map(|id| self.pieces.get(id)) {
+            by_name.entry(slug(&piece.file)).or_insert(&piece.id);
+            by_title.entry(&piece.title).or_insert(&piece.id);
+        }
+
+        let mut joined: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        for piece in self.pieces.values() {
+            let mut links = BTreeMap::new();
+            for path in [&piece.paragraphs, &piece.neighbours, &piece.reference]
+                .into_iter()
+                .flatten()
+                .flat_map(|block| inline::parse(block))
+                .filter_map(|run| run.link)
+            {
+                let Some((shelf, name)) = named_by(&path) else { continue };
+                let on_shelf = shelf.map(|shelf| format!("{}/{}", slug(shelf), slug(name)));
+                let target = on_shelf
+                    .as_deref()
+                    .and_then(|id| self.pieces.get(id))
+                    .map(|piece| piece.id.as_str())
+                    .or_else(|| by_name.get(&slug(name)).copied())
+                    .or_else(|| by_title.get(name).copied());
+                if let Some(target) = target {
+                    links.insert(path, target.to_string());
+                }
+            }
+            if !links.is_empty() {
+                joined.insert(piece.id.clone(), links);
+            }
+        }
+        for (id, links) in joined {
+            if let Some(piece) = self.pieces.get_mut(&id) {
+                piece.links = links;
+            }
+        }
+    }
+
+    /// Every piece with its text, by id.
+    pub fn pieces(&self) -> impl Iterator<Item = &Piece> {
+        self.pieces.values()
     }
 
     /// The shelves, in reading order.
@@ -326,6 +440,19 @@ impl Library {
     }
 }
 
+/// The shelf and the file a wiki link's path names: its last two segments.
+///
+/// What stands before them is the author's own layout and says nothing here. A
+/// heading or a block after `#` is a place inside the file, and `.md` is how
+/// some editors write the same name.
+fn named_by(path: &str) -> Option<(Option<&str>, &str)> {
+    let path = path.split_once('#').map_or(path, |(file, _)| file);
+    let mut segments = path.split('/').map(str::trim).filter(|segment| !segment.is_empty()).rev();
+    let name = segments.next()?;
+    let name = name.strip_suffix(".md").unwrap_or(name);
+    Some((segments.next(), name))
+}
+
 /// Splits `19 — Любовь и пары` into `(Some(19), "Любовь и пары")`.
 fn split_section_name(name: &str) -> (Option<u32>, String) {
     match name.split_once(SECTION_SEPARATOR) {
@@ -373,18 +500,26 @@ fn read_piece(path: &Path, section: &str) -> Result<Option<Piece>> {
 
     let blocks = split_body(body);
 
-    Ok(Some(Piece {
+    let mut piece = Piece {
         id: format!("{section}/{}", slug(stem)),
         section: section.to_string(),
         title,
         written: frontmatter.get("written").cloned(),
         words,
+        rev: String::new(),
         paragraphs: blocks.prose,
         neighbours: blocks.neighbours,
         one_liner: blocks.one_liner,
         song: blocks.song,
         reference: blocks.reference,
-    }))
+        file: stem.to_string(),
+        text_digest: String::new(),
+        paragraph_digests: Vec::new(),
+        source: digest(&text),
+        links: BTreeMap::new(),
+    };
+    piece.stamp()?;
+    Ok(Some(piece))
 }
 
 /// Splits a file into its frontmatter fields and the rest.
@@ -696,6 +831,52 @@ mod tests {
         // would say three pieces on a shelf holding one.
         let shelf = lib.sections().iter().find(|section| section.id == "02-istoriya").expect("the shelf");
         assert_eq!(shelf.pieces, 1, "the shelf counted something that is not a piece");
+    }
+
+    #[test]
+    fn a_link_leads_to_the_file_it_names() {
+        // A link names a file and a title comes from the frontmatter. In a
+        // library that lets the two differ, looking for the title left a
+        // third of the links standing as plain text.
+        let dir = tempfile::tempdir().unwrap();
+        let write = |shelf: &str, name: &str, topic: &str, tail: &str| {
+            let shelf = dir.path().join(shelf);
+            std::fs::create_dir_all(&shelf).unwrap();
+            std::fs::write(shelf.join(format!("{name}.md")), format!("---\ntopic: {topic}\n---\n\nText.\n\n{tail}")).unwrap();
+        };
+        write("02 — История", "Тесла", "Никола Тесла и голуби", "");
+        write("06 — Личности", "Тесла", "Человек, который дал ток", "");
+        write("06 — Личности", "Эдисон", "Изобретатель лампочки", "");
+        write(
+            "19 — Письма",
+            "Маяк",
+            "Письма с маяка",
+            "## Соседи\n\n\
+             - [[Library/02 — История/Тесла|Тесла]] — и [[Library/06 — Личности/Тесла|другой]].\n\
+             - [[Library/02 — История/Эдисон|переехал на другую полку]].\n\
+             - [[Эдисон#Лампа|только имя]].\n\
+             - [[Library/06 — Личности/Эдисон.md|с расширением]].\n\
+             - [[Письма с маяка|по заголовку]].\n\
+             - [[Library/02 — История/Не написано|ещё нет]].\n",
+        );
+        let lib = Library::load(dir.path()).unwrap();
+        let links = &lib.piece("19-pisma/mayak").expect("the piece").links;
+        let to = |path: &str| links.get(path).map(String::as_str);
+        assert_eq!(to("Library/02 — История/Тесла"), Some("02-istoriya/tesla"));
+        assert_eq!(
+            to("Library/06 — Личности/Тесла"),
+            Some("06-lichnosti/tesla"),
+            "the shelf decides between two files of one name"
+        );
+        assert_eq!(
+            to("Library/02 — История/Эдисон"),
+            Some("06-lichnosti/edison"),
+            "a piece moved to another shelf is still that piece"
+        );
+        assert_eq!(to("Эдисон#Лампа"), Some("06-lichnosti/edison"));
+        assert_eq!(to("Library/06 — Личности/Эдисон.md"), Some("06-lichnosti/edison"));
+        assert_eq!(to("Письма с маяка"), Some("19-pisma/mayak"));
+        assert_eq!(links.len(), 6, "a topic not written yet is not a link: {links:?}");
     }
 
     #[test]

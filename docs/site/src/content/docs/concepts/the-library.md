@@ -52,7 +52,7 @@ She writes to him from the mainland, once a month, whatever the sea allows.
 ## Neighbours
 
 - The Clockmaker's Bet — another kind of waiting.
-- The Salt Road — distance measured in a different unit.
+- [[02 — History/The Salt Road]] — distance measured in a different unit.
 
 ## In one line
 
@@ -95,7 +95,7 @@ Four headings are known by name and lifted out of the prose, so the reading app 
 
 | Heading | Becomes | What it is |
 | --- | --- | --- |
-| `## Neighbours`, `## Neighbors`, `## Соседи` | `neighbours` | Related pieces, as free text. It may name a piece that does not exist yet. |
+| `## Neighbours`, `## Neighbors`, `## Соседи` | `neighbours` | Related pieces, as free text. It may name a piece that does not exist yet, and link to one that does. |
 | `## In one line`, `## Одной строкой` | `one_liner` | The line meant to be remembered - what a repetition card shows. The bold markers and the quotation marks around it are dropped, and it ends in a full stop unless it ends in a question or an exclamation: `**"The lamp was for ships."**` and `**«The lamp was for ships».**` both become `The lamp was for ships.` |
 | `## Song seed`, `## Для песни` | `song` | The song seed: the author's own workbench, kept whole and shown apart from the read. |
 | `## Reference`, `## Справка` | `reference` | The reference block: what the piece is about, stated plainly - what the thing is, its field, its dating, whether it is documented or a legend, where it is now. Shown in a frame of its own, because it deliberately drops the voice of the story. |
@@ -121,6 +121,16 @@ Renaming a file or its section changes the piece's id, and the reading the datab
 ## Where it comes from
 
 The files are published to the directory the server reads - see [Publishing content](/rhapsod/guides/publishing-content/). Publishing is copying; rhapsod has no opinion about the tool that does it, and the scripts in `tools/` are one convenience among many.
+
+## What leads where
+
+A wiki link names a **file**: `[[02 — History/The Salt Road]]` is the file `The Salt Road.md` in the directory `02 — History`, whatever its `topic` says. The server resolves it when it reads the library, so the title of a piece can say more than its file name and the links to it go on working. Whatever stands before the last two segments of the path is your vault's own layout and is ignored.
+
+- **A piece that moved to another shelf** is still found, by the name of its file.
+- **A piece that is not written yet** is its caption, not a dead link. The day it is published the caption becomes a link, in every text that names it.
+- **What leads to a piece** is shown under its neighbours as **Linked from**: the pieces that name it and that it does not name itself. A piece written in autumn that leans on one from spring is found from the older one too, without going back to add a line to it.
+
+Beside a neighbour stands where you are with it - **read**, **reading**, or nothing for one you have not opened.
 
 ## What the server does with it
 

@@ -1,6 +1,6 @@
 # 0006 · Inline markup is read on the server
 
-Date: 2026-10-15. Status: accepted.
+Date: 2026-10-15. Status: accepted, amended 2026-12-31: the stand decides where a link leads, too - see the end.
 
 ## Context
 
@@ -21,3 +21,9 @@ A rehearsal of a week of reading - a copy of the live stand, a phone-sized brows
 - **One reading of the format.** A new marker is added in one place and every client gets it; the full-text search, the EPUB export and the shared reader block planned for 1.x need the visible text on the server anyway.
 - **The shape of a piece changed.** A phone holding pieces in the old shape would open one on a train and draw nothing, so the library cache is named by the shape it holds (`rhapsod-library-2`), and a new worker drops the old copy when it takes over - at home, where the update arrived and the library refills.
 - **The app and the server must agree on the visible text,** and they do by construction: the app joins the runs the server sent. What is left to agree on is whitespace, which both collapse.
+
+## Amendment, 2026-12-31: where a link leads
+
+The app was left to resolve a link against the index it held, and it looked for a piece whose **title** was the last segment of the path. A link names a file, and the title comes from the frontmatter. In a library that lets the two differ - a third of the pieces in the one this was measured on - twenty-six links of seventy-two were drawn as plain text, as if the pieces they name had never been written.
+
+The stand knows the files, so it resolves the links as well, and sends the answer with the index: each piece in `GET /api/library` has `links`, the path as written and the id it leads to. The text still carries the path, and the property this record was after still holds: a piece published later turns an old caption into a link as soon as the index is fetched, without the text being fetched again. What leads *to* a piece is read from the same list the other way round.

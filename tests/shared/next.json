@@ -1,0 +1,90 @@
+[
+  {
+    "name": "the shelf after this one, not the first of the library",
+    "pieces": ["a/1", "a/2", "b/1", "b/2", "c/1"],
+    "read": ["b/1"],
+    "after": "b/1",
+    "next": "c/1",
+    "on_shelf": "b/2"
+  },
+  {
+    "name": "round again from the last shelf",
+    "pieces": ["a/1", "a/2", "b/1", "c/1"],
+    "read": ["a/1", "c/1"],
+    "after": "c/1",
+    "next": "a/2",
+    "on_shelf": null
+  },
+  {
+    "name": "a shelf with nothing unread is passed over",
+    "pieces": ["a/1", "b/1", "b/2", "c/1"],
+    "read": ["a/1", "b/1", "b/2"],
+    "after": "a/1",
+    "next": "c/1",
+    "on_shelf": null
+  },
+  {
+    "name": "this shelf when no other has anything",
+    "pieces": ["a/1", "a/2", "a/3", "b/1"],
+    "read": ["a/1", "a/2", "b/1"],
+    "after": "a/2",
+    "next": "a/3",
+    "on_shelf": "a/3"
+  },
+  {
+    "name": "what stands earlier on this shelf comes after what stands later",
+    "pieces": ["a/1", "a/2", "a/3"],
+    "read": ["a/2"],
+    "after": "a/2",
+    "next": "a/3",
+    "on_shelf": "a/3"
+  },
+  {
+    "name": "round to the top of this shelf",
+    "pieces": ["a/1", "a/2", "a/3"],
+    "read": ["a/2", "a/3"],
+    "after": "a/3",
+    "next": "a/1",
+    "on_shelf": "a/1"
+  },
+  {
+    "name": "the piece on the screen is never offered, read or not",
+    "pieces": ["a/1", "b/1"],
+    "read": ["b/1"],
+    "after": "a/1",
+    "next": null,
+    "on_shelf": null
+  },
+  {
+    "name": "everything read",
+    "pieces": ["a/1", "b/1"],
+    "read": ["a/1", "b/1"],
+    "after": "a/1",
+    "next": null,
+    "on_shelf": null
+  },
+  {
+    "name": "no piece named: the first unread of the library",
+    "pieces": ["a/1", "a/2", "b/1"],
+    "read": ["a/1"],
+    "after": null,
+    "next": "a/2",
+    "on_shelf": null
+  },
+  {
+    "name": "a piece the library no longer has",
+    "pieces": ["a/1", "b/1"],
+    "read": ["a/1"],
+    "after": "z/9",
+    "next": "b/1",
+    "on_shelf": null
+  },
+  {
+    "name": "an empty library",
+    "pieces": [],
+    "read": [],
+    "after": null,
+    "next": null,
+    "on_shelf": null
+  }
+]

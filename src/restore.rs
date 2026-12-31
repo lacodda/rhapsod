@@ -117,8 +117,8 @@ async fn reading(tx: &mut Tx<'_>, export: &Export) -> Result<usize> {
     let mut count = 0;
     for state in &export.reading {
         let done = sqlx::query(
-            "INSERT INTO reading_state (piece_id, status, paragraph, updated_at, read_at)
-             VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO reading_state (piece_id, status, paragraph, updated_at, read_at, read_text)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT (piece_id) DO NOTHING",
         )
         .bind(&state.piece_id)
@@ -126,6 +126,7 @@ async fn reading(tx: &mut Tx<'_>, export: &Export) -> Result<usize> {
         .bind(state.paragraph)
         .bind(&state.updated_at)
         .bind(state.read_at.as_deref())
+        .bind(state.read_text.as_deref())
         .execute(&mut **tx)
         .await
         .with_context(|| format!("failed to restore the reading state of {}", state.piece_id))?;
@@ -312,6 +313,7 @@ mod tests {
                 paragraph: 7,
                 updated_at: "2026-08-01T10:00:00.000Z".into(),
                 read_at: Some("2026-08-01T10:00:00.000Z".into()),
+                read_text: Some("85944171f73967e8".into()),
             }],
             notes: vec![marks::Note {
                 piece_id: "a/b".into(),
@@ -389,6 +391,11 @@ mod tests {
         );
 
         let states = progress::all(&pool, None).await.unwrap();
+        assert_eq!(
+            states[0].read_text.as_deref(),
+            Some("85944171f73967e8"),
+            "a rebuilt stand forgot which text was read, and will miss it changing"
+        );
         assert_eq!(states[0].status, "read");
         assert_eq!(states[0].paragraph, 7);
         // The log travels too: a stand rebuilt without it would show a

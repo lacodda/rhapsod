@@ -520,7 +520,7 @@ mod tests {
         let stand = stand();
         let database = crate::db::file_of(&stand.config.database_url).unwrap();
         let pool = crate::db::connect(&stand.config.database_url).await.unwrap();
-        crate::progress::set_read(&pool, "a/b", true, None).await.unwrap();
+        crate::progress::set_read(&pool, "a/b", true, None, None).await.unwrap();
         let today = crate::backup::today(&pool).await.unwrap();
         crate::backup::take(&pool, &database, &today).await.unwrap().expect("a backup");
         pool.close().await;
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(check(&report, "reader").verdict, Verdict::Watch);
 
         let pool = crate::db::connect(&stand.config.database_url).await.unwrap();
-        crate::progress::set_read(&pool, "a/b", true, None).await.unwrap();
+        crate::progress::set_read(&pool, "a/b", true, None, None).await.unwrap();
         pool.close().await;
 
         let report = examine(&stand.config).await.unwrap();

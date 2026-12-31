@@ -21,6 +21,12 @@ pub struct State {
     pub paragraph: i64,
     pub updated_at: String,
     pub read_at: Option<String>,
+    /// Which text was read: a digest (see `revisions`), carried by the export
+    /// so that a rebuilt stand still sees a piece change after it was read.
+    /// Absent while a piece is being read, and from exports taken before it
+    /// was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_text: Option<String>,
 }
 
 /// What the reader has to show for themselves.
@@ -121,10 +127,14 @@ pub async fn at_paragraph(pool: &SqlitePool, piece_id: &str, paragraph: i64, mar
 /// device's own clock decides instead, and a change older than what is stored
 /// is dropped (ADR 0003).
 ///
+/// `text` is the digest of the text that was read. A piece marked read a
+/// second time, after it changed, takes the new one: the reader has said they
+/// have seen it as it is now.
+///
 /// # Errors
 ///
 /// Fails when the database rejects the write.
-pub async fn set_read(pool: &SqlitePool, piece_id: &str, read: bool, marked_at: Option<&str>) -> Result<()> {
+pub async fn set_read(pool: &SqlitePool, piece_id: &str, read: bool, marked_at: Option<&str>, text: Option<&str>) -> Result<()> {
     // The `WHERE` on the upsert is what drops a stale change, and it reads the
     // same in both statements: an empty string stands in for "no time known",
     // which sorts before every real stamp - correct for the rows written
@@ -135,8 +145,8 @@ pub async fn set_read(pool: &SqlitePool, piece_id: &str, read: bool, marked_at: 
         // delivered on Saturday morning was read on Friday, and the streak
         // and the journal should say so.
         sqlx::query(
-            "INSERT INTO reading_state (piece_id, status, read_at, marked_at)
-             VALUES (?, 'read', coalesce(?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), ?)
+            "INSERT INTO reading_state (piece_id, status, read_at, marked_at, read_text)
+             VALUES (?, 'read', coalesce(?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), ?, ?)
              ON CONFLICT (piece_id) DO UPDATE
                 SET status     = 'read',
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
@@ -144,12 +154,14 @@ pub async fn set_read(pool: &SqlitePool, piece_id: &str, read: bool, marked_at: 
                     -- The day a piece was finished is set once. Re-reading it
                     -- does not move the day it was first read, which is what
                     -- a streak counts.
-                    read_at    = coalesce(read_at, excluded.read_at)
+                    read_at    = coalesce(read_at, excluded.read_at),
+                    read_text  = coalesce(excluded.read_text, read_text)
               WHERE coalesce(excluded.marked_at, '') >= coalesce(reading_state.marked_at, '')",
         )
         .bind(piece_id)
         .bind(marked_at)
         .bind(marked_at)
+        .bind(text)
         .execute(pool)
         .await
         .context("failed to mark the piece read")?;
@@ -159,6 +171,7 @@ pub async fn set_read(pool: &SqlitePool, piece_id: &str, read: bool, marked_at: 
              ON CONFLICT (piece_id) DO UPDATE
                 SET status     = 'reading',
                     read_at    = NULL,
+                    read_text  = NULL,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                     marked_at  = excluded.marked_at
               WHERE coalesce(excluded.marked_at, '') >= coalesce(reading_state.marked_at, '')",
@@ -185,7 +198,7 @@ pub async fn all(pool: &SqlitePool, since: Option<&str>) -> Result<Vec<State>> {
     // `since` of `None` is every row: the same query serves a full export and
     // an incremental one, so there is no second code path to keep in step.
     sqlx::query_as::<_, State>(
-        "SELECT piece_id, status, paragraph, updated_at, read_at
+        "SELECT piece_id, status, paragraph, updated_at, read_at, read_text
            FROM reading_state
           WHERE updated_at > coalesce(?, '')
           ORDER BY updated_at, piece_id",
@@ -224,7 +237,7 @@ pub async fn openings(pool: &SqlitePool, since: Option<&str>) -> Result<Vec<Open
 /// Fails when the database cannot be read.
 pub async fn continue_with(pool: &SqlitePool) -> Result<Option<State>> {
     sqlx::query_as::<_, State>(
-        "SELECT piece_id, status, paragraph, updated_at, read_at
+        "SELECT piece_id, status, paragraph, updated_at, read_at, read_text
            FROM reading_state
           WHERE status = 'reading'
           ORDER BY updated_at DESC
@@ -367,7 +380,7 @@ mod tests {
     async fn reopening_a_finished_piece_does_not_unfinish_it() {
         // A reader who returns to a favourite has not undone having read it.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, None).await.unwrap();
+        set_read(&pool, "a/b", true, None, None).await.unwrap();
         opened(&pool, "a/b", None).await.unwrap();
         assert_eq!(all(&pool, None).await.unwrap()[0].status, "read");
     }
@@ -377,11 +390,11 @@ mod tests {
         // Finished on a train on Friday night, delivered on Saturday morning:
         // the streak and the journal both want Friday.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, Some("2026-05-01T23:40:00.000Z")).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-05-01T23:40:00.000Z"), None).await.unwrap();
         assert_eq!(all(&pool, None).await.unwrap()[0].read_at.as_deref(), Some("2026-05-01T23:40:00.000Z"));
 
         // Finishing it again later does not move the day it was first read.
-        set_read(&pool, "a/b", true, Some("2026-06-01T10:00:00.000Z")).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-06-01T10:00:00.000Z"), None).await.unwrap();
         assert_eq!(all(&pool, None).await.unwrap()[0].read_at.as_deref(), Some("2026-05-01T23:40:00.000Z"));
     }
 
@@ -391,7 +404,7 @@ mod tests {
         // reader came back. A return to a read piece is still an opening.
         let pool = pool().await;
         opened(&pool, "a/b", Some("2026-05-01T10:00:00.000Z")).await.unwrap();
-        set_read(&pool, "a/b", true, Some("2026-05-01T10:30:00.000Z")).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-05-01T10:30:00.000Z"), None).await.unwrap();
         opened(&pool, "a/b", Some("2026-06-01T10:00:00.000Z")).await.unwrap();
 
         let log = openings(&pool, None).await.unwrap();
@@ -484,12 +497,12 @@ mod tests {
     #[tokio::test]
     async fn finishing_and_unfinishing_are_both_possible() {
         let pool = pool().await;
-        set_read(&pool, "a/b", true, None).await.unwrap();
+        set_read(&pool, "a/b", true, None, None).await.unwrap();
         let state = &all(&pool, None).await.unwrap()[0];
         assert_eq!(state.status, "read");
         assert!(state.read_at.is_some());
 
-        set_read(&pool, "a/b", false, None).await.unwrap();
+        set_read(&pool, "a/b", false, None, None).await.unwrap();
         let state = &all(&pool, None).await.unwrap()[0];
         assert_eq!(state.status, "reading");
         assert!(state.read_at.is_none(), "an unfinished piece still carried a finishing date");
@@ -500,12 +513,12 @@ mod tests {
         // The streak counts the day a piece was first read; re-reading an old
         // piece must not silently repair a broken streak.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, None).await.unwrap();
+        set_read(&pool, "a/b", true, None, None).await.unwrap();
         sqlx::query("UPDATE reading_state SET read_at = '2026-01-01T10:00:00.000Z' WHERE piece_id = 'a/b'")
             .execute(&pool)
             .await
             .unwrap();
-        set_read(&pool, "a/b", true, None).await.unwrap();
+        set_read(&pool, "a/b", true, None, None).await.unwrap();
         assert_eq!(all(&pool, None).await.unwrap()[0].read_at.as_deref(), Some("2026-01-01T10:00:00.000Z"));
     }
 
@@ -514,7 +527,7 @@ mod tests {
         let pool = pool().await;
         opened(&pool, "a/first", None).await.unwrap();
         // A finished piece is not something to continue.
-        set_read(&pool, "a/second", true, None).await.unwrap();
+        set_read(&pool, "a/second", true, None, None).await.unwrap();
         sqlx::query("UPDATE reading_state SET updated_at = '2030-01-01T00:00:00.000Z' WHERE piece_id = 'a/second'")
             .execute(&pool)
             .await
@@ -530,8 +543,8 @@ mod tests {
         // and the phone delivers it after the desktop has marked it read. The
         // device clock decides, not the order the two reached the database.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, Some("2026-09-02T12:00:00.000Z")).await.unwrap();
-        set_read(&pool, "a/b", false, Some("2026-09-02T09:00:00.000Z")).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-09-02T12:00:00.000Z"), None).await.unwrap();
+        set_read(&pool, "a/b", false, Some("2026-09-02T09:00:00.000Z"), None).await.unwrap();
 
         let state = &all(&pool, None).await.unwrap()[0];
         assert_eq!(state.status, "read", "a change made earlier undid a later one");
@@ -544,8 +557,8 @@ mod tests {
         // delivery, and a queue that could never write would be worse than no
         // queue at all.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, Some("2026-09-02T09:00:00.000Z")).await.unwrap();
-        set_read(&pool, "a/b", false, Some("2026-09-02T12:00:00.000Z")).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-09-02T09:00:00.000Z"), None).await.unwrap();
+        set_read(&pool, "a/b", false, Some("2026-09-02T12:00:00.000Z"), None).await.unwrap();
 
         let state = &all(&pool, None).await.unwrap()[0];
         assert_eq!(state.status, "reading", "a newer change was dropped as stale");
@@ -557,8 +570,8 @@ mod tests {
         // Rows written before the queue existed carry no time, and a live
         // report carries none either. Neither may beat a stamped change.
         let pool = pool().await;
-        set_read(&pool, "a/b", true, Some("2026-09-02T12:00:00.000Z")).await.unwrap();
-        set_read(&pool, "a/b", false, None).await.unwrap();
+        set_read(&pool, "a/b", true, Some("2026-09-02T12:00:00.000Z"), None).await.unwrap();
+        set_read(&pool, "a/b", false, None, None).await.unwrap();
         assert_eq!(all(&pool, None).await.unwrap()[0].status, "read");
     }
 
@@ -568,9 +581,9 @@ mod tests {
         // write landed, so it retries; the retry must change nothing.
         let pool = pool().await;
         let at = Some("2026-09-02T12:00:00.000Z");
-        set_read(&pool, "a/b", true, at).await.unwrap();
+        set_read(&pool, "a/b", true, at, None).await.unwrap();
         let first = all(&pool, None).await.unwrap()[0].clone();
-        set_read(&pool, "a/b", true, at).await.unwrap();
+        set_read(&pool, "a/b", true, at, None).await.unwrap();
 
         let again = all(&pool, None).await.unwrap();
         assert_eq!(again.len(), 1);

@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use rhapsod::{app, auth, config, db, library};
+use rhapsod::{app, auth, config, db, library, revisions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -157,6 +157,13 @@ async fn serve(config: &config::Config) -> Result<()> {
         .await
         .context("the library could not be indexed")??;
     tracing::info!(pieces = library.len(), sections = library.sections().len(), "library indexed");
+
+    // The files may have changed while the stand was down, and the library
+    // served from here on is the one the next publication is compared with.
+    match revisions::settle(&pool, &library).await {
+        Ok(publication) => tracing::info!(changes = publication.summary(), "library recorded"),
+        Err(error) => tracing::warn!(%error, "what changed in the library could not be recorded"),
+    }
 
     // A copy a day of the one file that cannot be republished. Spawned rather
     // than awaited: a stand that refused to serve because it could not write a
