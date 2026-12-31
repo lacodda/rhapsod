@@ -463,7 +463,7 @@ mod tests {
         write(root.path(), "02 — History", "Salt Road", "One.\n\nTwo.", "");
         let library = load(root.path());
         settle(&pool, &library).await.unwrap();
-        assert!(changed_since_read(&pool, &library).await.unwrap()["02-history/salt-road"].is_empty());
+        assert_eq!(changed_since_read(&pool, &library).await.unwrap()["02-history/salt-road"], [] as [usize; 0]);
 
         // And a text put back is the text that was read.
         write(root.path(), "02 — History", "Salt Road", "One.\n\nTwo.\n\nTwo.", "");

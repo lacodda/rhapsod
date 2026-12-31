@@ -344,8 +344,8 @@ impl Library {
                 .flat_map(|block| inline::parse(block))
                 .filter_map(|run| run.link)
             {
-                let Some((shelf, name)) = named_by(&path) else { continue };
-                let on_shelf = shelf.map(|shelf| format!("{}/{}", slug(shelf), slug(name)));
+                let Some((section, name)) = named_by(&path) else { continue };
+                let on_shelf = section.map(|section| format!("{}/{}", slug(section), slug(name)));
                 let target = on_shelf
                     .as_deref()
                     .and_then(|id| self.pieces.get(id))
