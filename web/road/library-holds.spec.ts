@@ -34,6 +34,7 @@ async function fills(page: Page, paths: string[]): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.request.get('/road/reset')
   await reachable(page, true)
 })
 
@@ -89,6 +90,58 @@ test('the library opens with the stand out of reach', async ({ page }) => {
 
   await expect(page.getByRole('link', { name: /Physics/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Myths/ })).toBeVisible()
+})
+
+test('a piece rewritten at home is the one read on the train', async ({ page }) => {
+  await page.goto('/')
+  await fills(page, ['/api/pieces/01-physics/entropy', '/api/pieces/02-myths/icarus'])
+
+  // The author publishes another version while the phone is at home; the
+  // reader opens the app and does not open the piece.
+  await page.request.get('/road/rewrite?piece=02-myths/icarus')
+  await page.reload()
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const cache = await caches.open('rhapsod-library-2')
+          const held = await cache.match('/api/pieces/02-myths/icarus')
+          return held === undefined ? null : ((await held.json()) as { rev: string }).rev
+        }),
+      { timeout: FILL_MS },
+    )
+    .toBe('02-myths/icarus@1')
+
+  await reachable(page, false)
+  await page.goto('/read/02-myths/icarus')
+  await expect(page.getByText('Icarus begins anew.')).toBeVisible()
+})
+
+test('the end of a piece offers the next one with the stand out of reach', async ({ page }) => {
+  await page.goto('/')
+  await fills(page, ['/api/library', '/api/pieces/01-physics/entropy', '/api/pieces/02-myths/icarus'])
+
+  await reachable(page, false)
+  await page.goto('/read/01-physics/entropy')
+  await page.getByRole('button', { name: 'Mark as read' }).click()
+
+  // From another shelf first, and the shelf just read for whoever stays.
+  await expect(page.getByRole('link', { name: 'On this shelf: Light' })).toBeVisible()
+  await page.getByRole('link', { name: /Next, unread/ }).click()
+  await expect(page.getByText('Icarus begins here.')).toBeVisible()
+})
+
+test('a neighbour is a link by the name of its file, and knows who leads to it', async ({ page }) => {
+  await page.goto('/read/01-physics/entropy')
+  const neighbour = page.getByRole('link', { name: 'Sunlight' })
+  await expect(neighbour).toHaveAttribute('href', '/read/01-physics/light')
+  await neighbour.click()
+
+  await expect(page.getByRole('heading', { name: 'Light', level: 1 })).toBeVisible()
+  const from = page.getByRole('region', { name: 'Linked from' })
+  // Opened a moment ago, so it says so.
+  await expect(from.getByRole('link', { name: 'Entropy' })).toBeVisible()
+  await expect(from.getByText('reading')).toBeVisible()
 })
 
 test('a piece is readable with the stand out of reach', async ({ page }) => {

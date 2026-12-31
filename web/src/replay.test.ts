@@ -148,6 +148,23 @@ describe('the rest of the reader state', () => {
     expect(now?.stats).toEqual(home.stats)
   })
 
+  it('keeps the mark of a changed text until the piece is read again', () => {
+    const changed: Progress = {
+      pieces: [
+        { piece_id: '01-physics/entropy', status: 'read', paragraph: 9, updated_at: AT, read_at: AT, changed: [2] },
+      ],
+      stats: { read: 1, words: 1200, streak: 0 },
+      continue_with: null,
+    }
+    const opened = replayProgress(changed, [queued('/progress/01-physics/entropy', 'POST', { marked_at: AT })])
+    expect(opened?.pieces[0]?.changed).toEqual([2])
+    const again = replayProgress(changed, [
+      queued('/progress/01-physics/entropy', 'POST', { read: true, rev: 'b', marked_at: AT }),
+    ])
+    expect(again?.pieces[0]?.changed).toBeUndefined()
+    expect(again?.pieces[0]?.status).toBe('read')
+  })
+
   it('finishes and unfinishes a piece', () => {
     const read = replayProgress(null, [queued('/progress/02-myths/icarus', 'POST', { read: true, marked_at: AT })])
     expect(read?.pieces[0]?.status).toBe('read')

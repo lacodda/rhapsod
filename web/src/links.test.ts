@@ -1,67 +1,50 @@
 import { describe, expect, it } from 'vitest'
 
-import type { LibraryIndex } from '@/api'
-import { linkTarget } from '@/Reader'
+import type { LibraryIndex, PieceSummary } from '@/api'
+import { linksFrom, linksTo } from '@/links'
 
-/**
- * A library the size of the real one is not needed: two shelves, one of them
- * holding two pieces with the same title, is every case the resolver has.
- */
+const piece = (id: string, links?: Record<string, string>): PieceSummary => ({
+  id,
+  section: id.split('/')[0] ?? '',
+  title: id,
+  written: null,
+  words: 1000,
+  one_liner: null,
+  links,
+})
+
+/** `a` names `b` and `c`; `b` names `a` back; `d` names `a` and itself. */
 const library: LibraryIndex = {
-  sections: [
-    { id: '02-istoriya', number: 2, title: 'История', pieces: 2 },
-    { id: '06-izvestnye-lichnosti', number: 6, title: 'Известные личности', pieces: 1 },
-  ],
+  sections: [],
   pieces: [
-    {
-      id: '02-istoriya/god-bez-leta',
-      section: '02-istoriya',
-      title: 'Год без лета',
-      written: null,
-      words: 1000,
-      one_liner: null,
-    },
-    {
-      id: '02-istoriya/tesla',
-      section: '02-istoriya',
-      title: 'Тесла',
-      written: null,
-      words: 1000,
-      one_liner: null,
-    },
-    {
-      id: '06-izvestnye-lichnosti/tesla',
-      section: '06-izvestnye-lichnosti',
-      title: 'Тесла',
-      written: null,
-      words: 1000,
-      one_liner: null,
-    },
+    piece('x/a', { 'Library/x/B': 'x/b', 'Library/x/C': 'x/c' }),
+    piece('x/b', { 'Library/x/A': 'x/a' }),
+    piece('x/c'),
+    piece('y/d', { 'Library/x/A': 'x/a', 'Library/x/A#Part': 'x/a', 'Library/y/D': 'y/d' }),
   ],
 }
 
-describe('linkTarget', () => {
-  it('resolves a vault path to a piece in the library', () => {
-    // The vault prefix is the author's own layout: the reader matches the
-    // tail, which is the shelf and the piece.
-    expect(linkTarget('Library/Pieces/02 — История/Год без лета', library)).toBe('02-istoriya/god-bez-leta')
+const ids = (pieces: PieceSummary[]): string[] => pieces.map((found) => found.id)
+
+describe('links', () => {
+  it('knows where the paths of a text lead', () => {
+    expect(linksFrom(library, 'x/a')['Library/x/B']).toBe('x/b')
+    // A topic not written yet has no entry, and its caption stays a caption.
+    expect(linksFrom(library, 'x/a')['Library/x/Unwritten']).toBeUndefined()
   })
 
-  it('uses the shelf in the path when a title repeats', () => {
-    // Two pieces are called "Тесла"; the directory decides which one is meant,
-    // and picking the first match would send the reader to the wrong shelf.
-    expect(linkTarget('Library/Pieces/06 — Известные личности/Тесла', library)).toBe(
-      '06-izvestnye-lichnosti/tesla',
-    )
+  it('has nothing to say about a piece without links, or not in the index', () => {
+    expect(linksFrom(library, 'x/c')).toEqual({})
+    expect(linksFrom(library, 'z/none')).toEqual({})
   })
 
-  it('returns null for a topic that has not been written yet', () => {
-    // Neighbours may name a topic from the plan. That is not a broken link,
-    // it is a piece that does not exist, and the caption alone is the answer.
-    expect(linkTarget('Library/Pieces/05 — Философия/Китайская комната', library)).toBeNull()
+  it('names what leads here, once, and leaves out what this piece names itself', () => {
+    // `b` is among the neighbours already; `d` came later and is news.
+    expect(ids(linksTo(library, 'x/a'))).toEqual(['y/d'])
+    expect(ids(linksTo(library, 'x/c'))).toEqual(['x/a'])
   })
 
-  it('returns null when the library has not loaded', () => {
-    expect(linkTarget('Library/Pieces/02 — История/Год без лета', undefined)).toBeNull()
+  it('does not say a piece leads to itself', () => {
+    expect(linksTo(library, 'y/d')).toEqual([])
   })
 })

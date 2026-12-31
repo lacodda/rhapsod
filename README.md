@@ -17,7 +17,7 @@ You write in markdown - novellas, essays, whatever a vault holds - and publish a
 
 Morning, on the train. You open the library and the first thing on it is the piece you stopped in last night - not a choice, the thing you were already in the middle of. It opens where you stopped, at the paragraph you were on rather than at some pixel that meant something on a different screen.
 
-You finish it, and say so: finishing is a button, because scrolling to the bottom to see how long something is should not quietly mark it read. The shelf counter moves, and underneath the piece is what to read next - from another shelf, because reading straight down one turns thirty pieces about paradoxes into a textbook.
+You finish it, and say so: finishing is a button, because scrolling to the bottom to see how long something is should not quietly mark it read. The shelf counter moves, and underneath the piece is what to read next - from another shelf, because reading straight down one turns thirty pieces about paradoxes into a textbook. The train is in a tunnel, and the offer is there all the same.
 
 Evening, at home, on the desktop. The same place, the same marks: what the reader remembers lives in one SQLite file on the stand, which is also the file a backup is a copy of. You pick up a piece you left half-read on the phone, and the position does not jump backwards when the phone catches up - it only ever moves forward. Meanwhile a new piece was published to the library directory; the server indexed it, and it is on the shelf, unread, next in line.
 
@@ -35,6 +35,10 @@ Later. The lines worth keeping come back on a schedule - a day, a week, a month 
   vault cannot land a highlight on the wrong sentence.
 - **The library comes back.** A piece you finish returns a day later, then a
   week, then a month, carrying the line it wants remembered.
+- **It knows which text you read.** A piece rewritten after you finished it
+  says so, and shows the paragraphs that are new.
+- **Pieces lead to each other**, both ways: the neighbours the author named,
+  and whatever written later leads back here.
 - **It reads on a train.** The app installs to a home screen and carries the
   whole library, not only what you opened; changes made offline are delivered
   in the order you made them once the stand is in reach.

@@ -23,6 +23,16 @@ Scrolling past the song seed to see how long something is should not silently fi
 
 So there is a button, and it works both ways: a piece marked read by mistake can be put back to being read.
 
+### Read, and rewritten since
+
+The stand remembers which text you finished. When the author publishes another one, the piece carries **changed** beside **read** on its shelf, and says under its title what that means: *Changed since you read it: 2 of 36 paragraphs.* **Show the first** goes there, and the paragraphs that are new or rewritten have a line in the margin.
+
+Only what you read counts. A neighbour added to the list, a new song seed, a word set in bold are not a change of the text, and a library that grows does not call every old piece back.
+
+The mark stays until you say you have read the piece as it is now, with the same button at its end: **Mark the new text read**. Opening it is not having read it. The day you first finished it does not move, and neither does its [schedule](#coming-back-to-it).
+
+A piece finished on a train is judged by the copy the phone had. If it was rewritten at home meanwhile, it comes back as changed.
+
 ## The position is a paragraph index
 
 What is stored is which paragraph you last saw - a number into the list of paragraphs the server returns - not a pixel offset and not a percentage.
@@ -69,7 +79,11 @@ Two different questions, answered by two different rules.
 
 That preference is the important part. Reading straight down one shelf turns thirty pieces about paradoxes into a textbook, and this format is built for the opposite: a piece about a volcano, then one about two people writing letters, then one about a paradox. The shelves are for finding things, not for marching through.
 
-When everything unread is on the shelf just finished, that shelf is the answer rather than nothing - the rule is a preference, not a refusal. Within the preference, reading order decides, so the answer is the same on every device and does not shuffle underfoot between one glance and the next.
+The shelves are walked on from the one just read, and round again from the last, so following the offer takes you through all of them. Within that, reading order decides, so the answer is the same on every device and does not shuffle underfoot between one glance and the next.
+
+When everything unread is on the shelf just finished, that shelf is the answer rather than nothing - the rule is a preference, not a refusal. And when you would rather stay, the next unread piece here is one line lower: **On this shelf**.
+
+The device works this out itself, from the list of the library and what you have read, so the offer is the same with the stand out of reach.
 
 When nothing is unread, the app says that was the last unread piece. That is an ending, not an error.
 

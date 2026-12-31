@@ -29,12 +29,26 @@ const SECTIONS = [
 ]
 
 const PIECES = [
-  { id: '01-physics/entropy', section: '01-physics', title: 'Entropy', written: '2026-01-02', words: 1200 },
-  { id: '01-physics/light', section: '01-physics', title: 'Light', written: '2026-01-03', words: 1100 },
-  { id: '02-myths/icarus', section: '02-myths', title: 'Icarus', written: '2026-01-04', words: 1300 },
+  {
+    id: '01-physics/entropy',
+    section: '01-physics',
+    title: 'Entropy',
+    written: '2026-01-02',
+    words: 1200,
+    // The file is called Sunlight and the piece Light: a link names the file.
+    links: { 'Library/01 — Physics/Sunlight': '01-physics/light' },
+  },
+  { id: '01-physics/light', section: '01-physics', title: 'Light', written: '2026-01-03', words: 1100, links: {} },
+  { id: '02-myths/icarus', section: '02-myths', title: 'Icarus', written: '2026-01-04', words: 1300, links: {} },
 ]
 
-const summary = (piece) => ({ ...piece, one_liner: `One line about ${piece.title}.` })
+/** How many times each piece has been rewritten since the gate began. */
+let rewritten = new Map()
+
+/** A piece's version, as the real stand digests it: another text, another version. */
+const rev = (piece) => `${piece.id}@${rewritten.get(piece.id) ?? 0}`
+
+const summary = (piece) => ({ ...piece, one_liner: `One line about ${piece.title}.`, rev: rev(piece) })
 
 /**
  * What an untouched reader's side looks like, per endpoint.
@@ -61,10 +75,13 @@ const EMPTY = {
 const whole = (piece) => ({
   ...summary(piece),
   paragraphs: [
-    [{ text: `${piece.title} begins here.` }],
+    [{ text: `${piece.title} begins ${rewritten.has(piece.id) ? 'anew' : 'here'}.` }],
     [{ text: 'And carries on ' }, { text: 'for a paragraph', strong: true }, { text: ' or two.' }],
   ],
-  neighbours: [],
+  neighbours: Object.keys(piece.links).map((path) => [
+    { text: path.split('/').at(-1), link: path },
+    { text: ' - the other end of it.' },
+  ]),
   song: [],
   reference: [],
 })
@@ -122,6 +139,7 @@ function reset() {
   notes = new Map([[HOME_NOTE.piece_id, HOME_NOTE]])
   received = []
   refused = new Set()
+  rewritten = new Map()
   delays = { worker: 0, index: 0 }
 }
 
@@ -186,6 +204,12 @@ async function handle(request, response) {
   if (path === '/road/refuse') {
     refused.add(url.searchParams.get('path'))
     json(response, { refused: [...refused] })
+    return
+  }
+  if (path === '/road/rewrite') {
+    const piece = url.searchParams.get('piece')
+    rewritten.set(piece, (rewritten.get(piece) ?? 0) + 1)
+    json(response, { rewritten: [...rewritten] })
     return
   }
   if (path === '/road/delays') {

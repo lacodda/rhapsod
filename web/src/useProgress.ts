@@ -17,10 +17,16 @@ export interface ProgressStore {
   stats: Progress['stats']
   /** The piece to continue, if there is one. */
   continueWith: string | null
+  /**
+   * Whether the reading state has been asked for and answered, by the stand or
+   * by the copy held here. Before that nothing is known to be read, and what
+   * to read next cannot be said.
+   */
+  known: boolean
   /** Records the paragraph the reader is looking at. */
   atParagraph: (id: string, paragraph: number) => void
-  /** Finishes a piece, or puts a finished one back. */
-  setRead: (id: string, read: boolean) => void
+  /** Finishes a piece, or puts a finished one back; `rev` is the version that was on the screen. */
+  setRead: (id: string, read: boolean, rev?: string) => void
   /** Records that a piece was opened. */
   opened: (id: string) => void
 }
@@ -57,6 +63,7 @@ function applied(held: Progress | null, id: string, patch: Partial<ReadingState>
 
 export function useProgress(enabled: boolean): ProgressStore {
   const [progress, setProgress] = useState<Progress | null>(null)
+  const [known, setKnown] = useState(false)
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -64,7 +71,9 @@ export function useProgress(enabled: boolean): ProgressStore {
     // With the queue laid over it: a piece read on this morning's train is
     // read on this evening's, whether or not the stand has heard yet.
     void withQueue(fetchProgress).then(({ loaded, queued }) => {
-      if (!cancelled) setProgress(replayProgress(loaded, queued))
+      if (cancelled) return
+      setProgress(replayProgress(loaded, queued))
+      setKnown(true)
     })
     return () => {
       cancelled = true
@@ -89,9 +98,15 @@ export function useProgress(enabled: boolean): ProgressStore {
     })
   }, [])
 
-  const setRead = useCallback((id: string, read: boolean): void => {
-    report(id, { read })
-    setProgress((held) => applied(held, id, { status: read ? 'read' : 'reading', read_at: read ? new Date().toISOString() : null }))
+  const setRead = useCallback((id: string, read: boolean, rev?: string): void => {
+    report(id, { read, rev })
+    setProgress((held) =>
+      applied(held, id, {
+        status: read ? 'read' : 'reading',
+        read_at: read ? new Date().toISOString() : null,
+        changed: undefined,
+      }),
+    )
   }, [])
 
   const opened = useCallback((id: string): void => {
@@ -110,6 +125,7 @@ export function useProgress(enabled: boolean): ProgressStore {
     states,
     stats: progress?.stats ?? EMPTY_STATS,
     continueWith: progress?.continue_with ?? null,
+    known,
     atParagraph,
     setRead,
     opened,

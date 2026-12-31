@@ -45,8 +45,7 @@ export interface PieceSummary {
  * The stand reads the format's light markdown - `**strong**`, `*emphasis*`,
  * `[[path|caption]]` - and sends what a reader sees, so this app draws text
  * rather than parsing it (see `src/inline.rs`). A link carries the path as
- * written; whether it leads anywhere is this device's to say, from the library
- * it holds.
+ * written; where it leads is in the index this device holds (see `links.ts`).
  */
 export interface Span {
   text: string
@@ -79,13 +78,13 @@ export interface ReadingState {
   status: 'reading' | 'read'
   paragraph: number
   updated_at: string
+  read_at: string | null
   /**
    * For a finished piece whose text has changed since: the paragraphs that
    * differ. Absent when it is the text that was read; empty when something
    * changed and there is no paragraph to point at.
    */
   changed?: number[]
-  read_at: string | null
 }
 
 /** What the reader has read. */
@@ -377,10 +376,6 @@ export const fetchSession = (): Promise<Session> => get<Session>('/session')
 
 export const fetchProgress = (): Promise<Progress> => get<Progress>('/progress')
 
-/** The next unread piece, from another shelf when there is one. */
-export const fetchNext = (after: string): Promise<{ next: PieceSummary | null }> =>
-  get<{ next: PieceSummary | null }>(`/next?after=${encodeURIComponent(after)}`)
-
 /**
  * Sends a request that has to happen now, rather than being queued.
  *
@@ -568,6 +563,6 @@ export const signOutEverywhere = (): Promise<{ ended: number } | null> =>
  * from a scroll handler, and awaiting a database write per paragraph would be
  * felt in the scrolling.
  */
-export function report(id: string, moved: { paragraph?: number; read?: boolean }): void {
+export function report(id: string, moved: { paragraph?: number; read?: boolean; rev?: string }): void {
   void queue({ path: `/progress/${id}`, method: 'POST', body: { ...moved, marked_at: now() } })
 }

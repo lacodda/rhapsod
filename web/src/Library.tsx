@@ -7,7 +7,7 @@
  * desktop with a width limit around it.
  */
 
-import type { BookmarkKind, LibraryIndex, PieceSummary, Section } from '@/api'
+import type { BookmarkKind, LibraryIndex, PieceSummary, ReadingState, Section } from '@/api'
 import { BookmarkDot } from '@/Bookmarks'
 import { ArrowRightIcon } from '@/Icons'
 import { go } from '@/routing'
@@ -19,7 +19,7 @@ export function minutes(words: number): number {
 }
 
 /** A link that navigates in the app but still opens in a new tab on demand. */
-function navigate(event: React.MouseEvent, to: Parameters<typeof go>[0]): void {
+export function navigate(event: React.MouseEvent, to: Parameters<typeof go>[0]): void {
   // A modified click is the reader asking the browser for a new tab, and that
   // has to keep working.
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
@@ -52,14 +52,29 @@ function PieceRow({
           <span className={`text-base font-medium group-hover:text-accent ${state?.status === 'read' ? 'text-dim' : 'text-text'}`}>
             {piece.title}
           </span>
-          {state?.status === 'read' ? <Mark label="read" /> : null}
-          {state?.status === 'reading' ? <Mark label="reading" accent /> : null}
+          <ReadingMark state={state} />
           {bookmark ? <BookmarkDot kind={bookmark} /> : null}
         </span>
         {piece.one_liner ? <span className="text-sm leading-snug text-dim">{piece.one_liner}</span> : null}
         <span className="font-mono text-xs text-dim">{minutes(piece.words)} min</span>
       </a>
     </li>
+  )
+}
+
+/**
+ * Where the reader is with a piece, wherever its title stands in a list: on a
+ * shelf, among the neighbours, among the pieces that lead here. Nothing for
+ * one not opened yet, which is the ordinary state of most of a library.
+ */
+export function ReadingMark({ state }: { state: ReadingState | undefined }) {
+  if (state?.status === 'reading') return <Mark label="reading" accent />
+  if (state?.status !== 'read') return null
+  return (
+    <>
+      <Mark label="read" />
+      {state.changed ? <Mark label="changed" accent /> : null}
+    </>
   )
 }
 

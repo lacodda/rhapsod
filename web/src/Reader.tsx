@@ -7,15 +7,17 @@
  * blocks are set apart from the prose because they are not part of the read.
  */
 
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { ApiError, fetchNext, fetchPiece, reportTypo, type LibraryIndex, type Piece, type PieceSummary, type Runs } from '@/api'
+import { ApiError, fetchPiece, reportTypo, type LibraryIndex, type Piece, type PieceSummary, type Runs } from '@/api'
 import { BookmarkBar } from '@/Bookmarks'
 import { ReactionBar } from '@/Feedback'
-import { ArrowLeftIcon } from '@/Icons'
+import { ArrowLeftIcon, ArrowRightIcon } from '@/Icons'
 import { markRuns } from '@/inline'
-import { Empty, minutes } from '@/Library'
+import { Empty, minutes, navigate, ReadingMark } from '@/Library'
+import { linksFrom, linksTo, type Links } from '@/links'
 import { KeepBar, KeptLines, NoteEditor, useSelection } from '@/Marks'
+import { pickNext, type Next } from '@/next'
 import { go } from '@/routing'
 import type { MarksStore } from '@/useMarks'
 import type { BookmarkStore } from '@/useBookmarks'
@@ -23,44 +25,30 @@ import type { ReactionStore } from '@/useReactions'
 import type { ProgressStore } from '@/useProgress'
 
 /**
- * The id a vault path points at, or null when it names something outside the
- * library - a topic from the plan that has not been written yet.
- *
- * The path is matched by its tail rather than parsed: the vault prefix is the
- * author's own layout and is none of the reader's business, while the last two
- * segments are the shelf and the piece, which is exactly what an id is made
- * of.
- */
-export function linkTarget(path: string, index: LibraryIndex | undefined): string | null {
-  if (!index) return null
-  const segments = path.split('/').filter(Boolean)
-  const stem = segments.at(-1)
-  if (!stem) return null
-  const section = segments.at(-2)
-  const candidates = index.pieces.filter((piece) => piece.title === stem)
-  const first = candidates[0]
-  if (!first) return null
-  // A title can repeat across shelves; the shelf in the path decides. The
-  // shelf directory is written `NN — Name`, and the index knows it by name.
-  const shelf = section ? section.split(' — ').slice(1).join(' — ') : null
-  const onShelf = shelf
-    ? candidates.find((piece) =>
-        index.sections.some((known) => known.id === piece.section && known.title === shelf),
-      )
-    : undefined
-  return (onShelf ?? first).id
-}
-
-/**
  * Draws a block of text as the stand sent it: runs that are strong, emphasised
  * or a link, with the kept lines picked out across them.
  *
  * The stand decides what a reader sees (`src/inline.rs`); this only draws it.
- * A link leads somewhere when the piece it names is on the shelf of this
- * device, and is its caption alone when it is not - a topic that has not been
- * written yet, where a dead link would be worse than none.
+ * A link leads somewhere when the piece it names is in the library, and is its
+ * caption alone when it is not - a topic that has not been written yet, where
+ * a dead link would be worse than none.
  */
-function Rich({ runs, marked, library }: { runs: Runs; marked?: string[]; library?: LibraryIndex }) {
+function Rich({
+  runs,
+  marked,
+  links,
+  states,
+}: {
+  runs: Runs
+  marked?: string[]
+  /** Where the links of this piece lead. Without them a link is its caption. */
+  links?: Links
+  /**
+   * The reading state to say beside each link. For a list of pieces, where it
+   * helps to choose; in the prose it would be a word the author never wrote.
+   */
+  states?: ProgressStore['states']
+}) {
   return (
     <>
       {markRuns(runs, marked).map((run, index) => {
@@ -68,29 +56,49 @@ function Rich({ runs, marked, library }: { runs: Runs; marked?: string[]; librar
         if (run.marked) content = <mark className="bg-accent/20 text-text">{content}</mark>
         if (run.em) content = <em>{content}</em>
         if (run.strong) content = <strong className="font-semibold text-text">{content}</strong>
-        const target = run.link ? linkTarget(run.link, library) : null
-        if (!target) return <Fragment key={index}>{content}</Fragment>
+        const target = run.link ? links?.[run.link] : undefined
+        if (target === undefined) return <Fragment key={index}>{content}</Fragment>
         return (
-          <button
-            key={index}
-            type="button"
-            onClick={() => {
-              go({ name: 'piece', id: target })
-            }}
-            className="text-accent underline decoration-accent/40 underline-offset-2"
-          >
-            {content}
-          </button>
+          <Fragment key={index}>
+            <a
+              href={`/read/${target}`}
+              onClick={(event) => {
+                navigate(event, { name: 'piece', id: target })
+              }}
+              className="text-accent underline decoration-accent/40 underline-offset-2"
+            >
+              {content}
+            </a>
+            {states ? <Beside state={states.get(target)} /> : null}
+          </Fragment>
         )
       })}
     </>
   )
 }
 
+/** The reading state after a link, held to it by a space that does not break. */
+function Beside({ state }: { state: ReturnType<ProgressStore['states']['get']> }) {
+  if (state === undefined) return null
+  return (
+    <span className="whitespace-nowrap">
+      {'\u00a0'}
+      <ReadingMark state={state} />
+    </span>
+  )
+}
+
+/** The line under the title of a piece that is not the text that was read. */
+export function changedSince(paragraphs: number, of: number): string {
+  if (paragraphs === 0) return 'Changed since you read it.'
+  if (paragraphs >= of) return 'Rewritten since you read it.'
+  return `Changed since you read it: ${paragraphs} of ${of} paragraphs.`
+}
+
 /** A trailing block, set apart from the prose it follows. */
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-6">
+    <section aria-label={title} className="flex flex-col gap-3 border-t border-line pt-6">
       <h2 className="font-mono text-xs uppercase tracking-caption text-dim">{title}</h2>
       {children}
     </section>
@@ -108,7 +116,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
  */
 function Framed({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line bg-raise p-5">
+    <section aria-label={title} className="flex flex-col gap-3 rounded-xl border border-line bg-raise p-5">
       <h2 className="font-mono text-xs uppercase tracking-caption text-dim">{title}</h2>
       {children}
     </section>
@@ -139,7 +147,6 @@ export function ReaderScreen({
 }) {
   const [piece, setPiece] = useState<Piece | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [next, setNext] = useState<Next>('asking')
   const paragraphs = useRef<(HTMLParagraphElement | null)[]>([])
   const restored = useRef(false)
 
@@ -160,25 +167,15 @@ export function ReaderScreen({
     }
   }, [id])
 
-  // What to offer at the end. Asked for while the reader is still reading, so
-  // the card is there when they arrive rather than appearing under their thumb.
-  useEffect(() => {
-    let cancelled = false
-    void fetchNext(id)
-      .then((answer) => {
-        if (!cancelled) setNext(answer.next ?? 'none')
-      })
-      .catch((cause: unknown) => {
-        // The stand picks what comes next, and away from home it cannot be
-        // asked. Swallowed, this read as "nothing left" - on a train, at the
-        // end of every piece, in a library with dozens unread.
-        if (!cancelled) setNext(cause instanceof ApiError && cause.status === 0 ? 'away' : 'unknown')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [id])
-  const nextPiece = typeof next === 'object' ? next : null
+  // What to offer at the end. Worked out here and not asked of the stand: the
+  // index and the reading state are on the device, and the end of a piece is
+  // reached most often where there is no stand to ask.
+  const { states, known } = progress
+  const next = useMemo(
+    () => (known ? pickNext(library.pieces, (piece) => states.get(piece)?.status === 'read', id) : null),
+    [known, library.pieces, states, id],
+  )
+  const nextPiece = next?.next ?? null
 
   const { opened } = progress
   useEffect(() => {
@@ -270,6 +267,9 @@ export function ReaderScreen({
   }
 
   const shelf = library.sections.find((section) => section.id === piece.section)
+  const links = linksFrom(library, id)
+  const leadingHere = linksTo(library, id)
+  const changed = isRead ? state.changed : undefined
 
   return (
     <article className="flex flex-col gap-8 px-3">
@@ -293,6 +293,25 @@ export function ReaderScreen({
         <p className="font-mono text-xs text-dim">
           {minutes(piece.words)} min · {piece.words} words
         </p>
+        {changed ? (
+          <p className="text-sm text-dim">
+            {changedSince(changed.length, piece.paragraphs.length)}
+            {changed.length > 0 ? (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    paragraphs.current[changed[0] ?? 0]?.scrollIntoView({ block: 'center' })
+                  }}
+                  className="text-accent underline decoration-accent/40 underline-offset-2"
+                >
+                  {changed.length === 1 ? 'Show it' : 'Show the first'}
+                </button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       </header>
 
       <div className="relative flex flex-col gap-5">
@@ -303,9 +322,11 @@ export function ReaderScreen({
             ref={(element) => {
               paragraphs.current[index] = element
             }}
-            className="text-pretty text-xl leading-[1.75] text-text sm:text-lg sm:leading-[1.8]"
+            className={`text-pretty text-xl leading-[1.75] text-text sm:text-lg sm:leading-[1.8] ${
+              changed?.includes(index) ? '-ml-3 border-l-2 border-accent/40 pl-2.5' : ''
+            }`}
           >
-            <Rich runs={paragraph} marked={highlights.get(index)} library={library} />
+            <Rich runs={paragraph} marked={highlights.get(index)} links={links} />
           </p>
         ))}
         {selection ? (
@@ -328,7 +349,28 @@ export function ReaderScreen({
           <ul className="flex flex-col gap-2">
             {piece.neighbours.map((neighbour, index) => (
               <li key={index} className="text-lg leading-relaxed text-dim">
-                <Rich runs={neighbour} library={library} />
+                <Rich runs={neighbour} links={links} states={states} />
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
+
+      {leadingHere.length > 0 ? (
+        <Block title="Linked from">
+          <ul className="flex flex-col gap-2">
+            {leadingHere.map((from) => (
+              <li key={from.id} className="text-lg leading-relaxed text-dim">
+                <a
+                  href={`/read/${from.id}`}
+                  onClick={(event) => {
+                    navigate(event, { name: 'piece', id: from.id })
+                  }}
+                  className="text-accent underline decoration-accent/40 underline-offset-2"
+                >
+                  {from.title}
+                </a>
+                <Beside state={states.get(from.id)} />
               </li>
             ))}
           </ul>
@@ -360,7 +402,7 @@ export function ReaderScreen({
           <ul className="flex flex-col gap-2">
             {piece.reference.map((line, index) => (
               <li key={index} className="text-lg leading-relaxed text-dim">
-                <Rich runs={line} />
+                <Rich runs={line} links={links} />
               </li>
             ))}
           </ul>
@@ -385,16 +427,18 @@ export function ReaderScreen({
         <NoteEditor pieceId={id} marks={marks} />
       </Block>
 
-      <Finish id={id} isRead={isRead} next={next} previous={previous} progress={progress} />
+      <Finish
+        library={library}
+        piece={piece}
+        isRead={isRead}
+        changed={changed !== undefined}
+        next={next}
+        previous={previous}
+        progress={progress}
+      />
     </article>
   )
 }
-
-/**
- * What the stand said comes next: a piece, nothing unread, or no answer -
- * because it could not be reached, or because it did not say.
- */
-type Next = PieceSummary | 'asking' | 'none' | 'away' | 'unknown'
 
 /**
  * The end of a piece: whether it is finished, and what comes next.
@@ -402,59 +446,77 @@ type Next = PieceSummary | 'asking' | 'none' | 'away' | 'unknown'
  * Finishing is a button rather than something that happens on reaching the
  * bottom: scrolling past the song seed to see how long a piece is should not
  * silently mark it read, and a reader who abandons one halfway has not
- * finished it either.
+ * finished it either. A piece that has changed since is finished anew by the
+ * same button, which is what takes the mark off it: opening it is not having
+ * read it.
  */
 function Finish({
-  id,
+  library,
+  piece,
   isRead,
+  changed,
   next,
   previous,
   progress,
 }: {
-  id: string
+  library: LibraryIndex
+  piece: Piece
   isRead: boolean
-  next: Next
+  /** Whether the text is no longer the one that was read. */
+  changed: boolean
+  /** What to offer; `null` until it is known what has been read. */
+  next: Next<PieceSummary> | null
   previous: PieceSummary | null
   progress: ProgressStore
 }) {
+  const offer = next?.next ?? null
+  const stay = next?.onShelf && next.onShelf.id !== offer?.id ? next.onShelf : null
+  const done = isRead && !changed
+  const shelf = library.sections.find((section) => section.id === offer?.section)
   return (
     <div className="flex flex-col gap-6 border-t border-line pt-6 pb-4">
       <button
         type="button"
         onClick={() => {
-          progress.setRead(id, !isRead)
+          progress.setRead(piece.id, !done, piece.rev)
         }}
         className={`self-start rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-          isRead ? 'bg-soft text-dim hover:text-text' : 'bg-accent text-on-accent hover:opacity-90'
+          done ? 'bg-soft text-dim hover:text-text' : 'bg-accent text-on-accent hover:opacity-90'
         }`}
       >
-        {isRead ? 'Read · mark unread' : 'Mark as read'}
+        {done ? 'Read · mark unread' : changed ? 'Mark the new text read' : 'Mark as read'}
       </button>
 
-      {typeof next === 'object' ? (
+      {offer ? (
         <a
-          href={`/read/${next.id}`}
+          href={`/read/${offer.id}`}
           onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
-            event.preventDefault()
-            go({ name: 'piece', id: next.id })
+            navigate(event, { name: 'piece', id: offer.id })
           }}
           className="flex flex-col gap-2 rounded-xl border border-line p-4 transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <span className="font-mono text-xs uppercase tracking-caption text-dim">Next, unread</span>
-          <span className="text-lg font-medium leading-snug text-text">{next.title}</span>
-          {next.one_liner ? <span className="text-sm leading-snug text-dim">{next.one_liner}</span> : null}
-          <span className="font-mono text-xs text-dim">{minutes(next.words)} min</span>
+          <span className="text-lg font-medium leading-snug text-text">{offer.title}</span>
+          {offer.one_liner ? <span className="text-sm leading-snug text-dim">{offer.one_liner}</span> : null}
+          <span className="font-mono text-xs text-dim">
+            {minutes(offer.words)} min{shelf ? ` · ${shelf.title}` : ''}
+          </span>
         </a>
-      ) : next === 'none' ? (
-        <p className="text-sm text-dim">That was the last unread piece.</p>
-      ) : next === 'away' ? (
-        <p className="text-sm text-dim">
-          The stand picks what comes next, and it is out of reach. The shelves still have everything held on this
-          device.
-        </p>
-      ) : next === 'unknown' ? (
-        <p className="text-sm text-dim">The stand did not say what comes next. The shelves have the rest.</p>
+      ) : next !== null ? (
+        <p className="text-sm text-dim">{isRead ? 'That was the last unread piece.' : 'This is the last unread piece.'}</p>
+      ) : null}
+
+      {stay ? (
+        <a
+          href={`/read/${stay.id}`}
+          onClick={(event) => {
+            navigate(event, { name: 'piece', id: stay.id })
+          }}
+          className="flex items-center gap-2 self-start rounded-lg px-3 py-2 text-sm text-dim transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <ArrowRightIcon size={16} className="shrink-0" />
+          On this shelf: {stay.title}
+        </a>
       ) : null}
 
       {previous ? (

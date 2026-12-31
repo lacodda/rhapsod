@@ -228,7 +228,11 @@ export function replayProgress(progress: Progress | null, changes: Change[]): Pr
       paragraph: Math.max(existing?.paragraph ?? 0, typeof paragraph === 'number' ? paragraph : 0),
       read_at: existing?.read_at ?? null,
       updated_at: at,
+      changed: existing?.changed,
     }
+    // Finished, or taken back: either way there is no earlier reading left
+    // for the text to have changed since.
+    if (read === true || read === false) delete updated.changed
     if (read === true) {
       updated.status = 'read'
       updated.read_at = at
