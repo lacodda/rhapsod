@@ -18,7 +18,7 @@ import { Empty, minutes, navigate, ReadingMark } from '@/Library'
 import { linksFrom, linksTo, type Links } from '@/links'
 import { KeepBar, KeptLines, NoteEditor, useSelection } from '@/Marks'
 import { pickNext, type Next } from '@/next'
-import { go } from '@/routing'
+import { go, keepPlace, placeHere, type Place } from '@/routing'
 import type { MarksStore } from '@/useMarks'
 import type { BookmarkStore } from '@/useBookmarks'
 import type { ReactionStore } from '@/useReactions'
@@ -182,25 +182,27 @@ export function ReaderScreen({
     opened(id)
   }, [id, opened])
 
-  // Restore the reading position once both the text and the reader's progress
-  // are here. Waiting for both matters: the progress arrives on its own
-  // request, and restoring on the text alone put every piece back at the top -
-  // which is what the first live run of this screen did.
-  const savedAt = state?.paragraph ?? null
+  // Where the piece opens, once both the text and the reader's progress are
+  // here. Waiting for both matters: the progress arrives on its own request,
+  // and restoring on the text alone put every piece back at the top - which is
+  // what the first live run of this screen did.
+  //
+  // Back returns to the very place that was left. Otherwise a piece being read
+  // opens where the reader stopped, and a finished one from its top: its
+  // position is its last paragraph, and opening there hid whatever is said
+  // under the title five screens above - that the text has changed, for one.
+  const left = useRef(placeHere())
+  const savedAt = isRead ? 0 : (state?.paragraph ?? 0)
   useEffect(() => {
-    if (!piece || savedAt === null || restored.current) return
+    if (!piece || !known || restored.current) return
     restored.current = true
-    // A piece opened from the top starts at the top: scrolling to paragraph
-    // zero would be a jump for no reason.
-    if (savedAt <= 0) return
-    const element = paragraphs.current[savedAt]
-    if (element) {
-      element.scrollIntoView({ block: 'start' })
-      // A paragraph flush against the top edge reads as a page that was cut;
-      // the header's height back is where a person would have stopped.
-      window.scrollBy({ top: -72 })
-    }
-  }, [piece, savedAt])
+    // A paragraph flush against the top edge reads as a page that was cut; the
+    // header's height back is where a person would have stopped.
+    const { paragraph, top } = left.current ?? { paragraph: savedAt, top: 72 }
+    const element = paragraphs.current[paragraph]
+    if (left.current === null && savedAt <= 0) window.scrollTo(0, 0)
+    else if (element) window.scrollBy({ top: element.getBoundingClientRect().top - top })
+  }, [piece, known, savedAt])
 
   // Follow the reader down the page. The reported paragraph is the last one
   // whose top has passed the middle of the screen: that is the line being
@@ -209,21 +211,38 @@ export function ReaderScreen({
   useEffect(() => {
     if (!piece) return undefined
     let frame = 0
+    let still: number | undefined
+    const here = (): Place => {
+      const middle = window.innerHeight / 2
+      let paragraph = 0
+      let top = 0
+      paragraphs.current.forEach((element, index) => {
+        const edge = element?.getBoundingClientRect().top
+        if (edge !== undefined && (index === 0 || edge < middle)) [paragraph, top] = [index, edge]
+      })
+      return { paragraph, top }
+    }
+    // Written when the page comes to rest and when it is touched, a link
+    // being followed among the touches: Safari refuses more than a hundred
+    // writes to the history in half a minute, and a scroll is many more.
+    const keep = (): void => {
+      keepPlace(here())
+    }
     const onScroll = (): void => {
+      window.clearTimeout(still)
+      still = window.setTimeout(keep, 300)
       if (frame) return
       frame = window.requestAnimationFrame(() => {
         frame = 0
-        const middle = window.innerHeight / 2
-        let at = 0
-        paragraphs.current.forEach((element, index) => {
-          if (element && element.getBoundingClientRect().top < middle) at = index
-        })
-        atParagraph(id, at)
+        atParagraph(id, here().paragraph)
       })
     }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pointerdown', keep)
     return () => {
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pointerdown', keep)
+      window.clearTimeout(still)
       if (frame) window.cancelAnimationFrame(frame)
     }
   }, [piece, id, atParagraph])

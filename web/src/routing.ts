@@ -91,6 +91,30 @@ export function go(route: Route): void {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
+/** Where on a page of text the reader was: a paragraph, and how far its top stood from the top of the screen. */
+export interface Place {
+  paragraph: number
+  top: number
+}
+
+/**
+ * The place this entry of the history was left at; null when it is new.
+ *
+ * Kept by the entry and not by the piece, because the two answer different
+ * questions. The piece remembers how far it was read, on every device; the
+ * entry remembers what "back" goes back to - after following a link from the
+ * neighbours of a piece, say, whose reading ended long ago.
+ */
+export function placeHere(): Place | null {
+  const { place } = (window.history.state ?? {}) as { place?: Place }
+  return place ?? null
+}
+
+/** Remembers the place in the current entry of the history. */
+export function keepPlace(place: Place): void {
+  window.history.replaceState({ ...(window.history.state as object | null), place }, '')
+}
+
 /** The current route, updated on back, forward and `go`. */
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parse(window.location.pathname))

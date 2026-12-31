@@ -70,13 +70,15 @@ const EMPTY = {
  * A piece with its text, in the shape the real stand sends: each paragraph
  * as runs of text (`src/inline.rs`). The second paragraph has a bold run in
  * the middle, because a line kept across one is what the reader keeps and
- * what used to be lost.
+ * what used to be lost. The first piece is longer than a screen, for the tests
+ * of where it opens.
  */
 const whole = (piece) => ({
   ...summary(piece),
   paragraphs: [
     [{ text: `${piece.title} begins ${rewritten.has(piece.id) ? 'anew' : 'here'}.` }],
     [{ text: 'And carries on ' }, { text: 'for a paragraph', strong: true }, { text: ' or two.' }],
+    ...Array.from({ length: piece.id === PIECES[0].id ? 40 : 0 }, (_, at) => [{ text: `One more, the ${at + 3}th.` }]),
   ],
   neighbours: Object.keys(piece.links).map((path) => [
     { text: path.split('/').at(-1), link: path },

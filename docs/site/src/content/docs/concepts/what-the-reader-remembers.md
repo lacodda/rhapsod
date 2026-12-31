@@ -45,7 +45,9 @@ A report that would move the position backwards is accepted and ignored.
 
 Two devices are the ordinary case: the phone on the train, the desktop in the evening. A phone that comes back into range and syncs a position from before the desktop moved on would otherwise send the reader back up the page they were already past - and the reader is left scrolling to find their place, which is exactly the thing this feature exists to prevent.
 
-Going back to the top of a piece is done by finishing it and opening it again, not by scrolling up. That is a deliberate trade: re-reading is rarer than syncing, and the rare case gets the extra tap.
+Going back to the top of a piece is done by finishing it and opening it again, not by scrolling up. That is a deliberate trade: re-reading is rarer than syncing, and the rare case gets the extra tap. A finished piece always opens at its top.
+
+**Back** is another matter: it returns to the very place you left, in a finished piece too. Follow a neighbour from the foot of a piece, look, come back, and you are at its foot.
 
 The app follows the same rule locally, and does not send a report it knows would be refused. What it reports is the last paragraph whose top has passed the middle of the screen - the line being read, not the one about to appear.
 

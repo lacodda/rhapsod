@@ -144,6 +144,25 @@ test('a neighbour is a link by the name of its file, and knows who leads to it',
   await expect(from.getByText('reading')).toBeVisible()
 })
 
+test('back returns to the place that was left, and a finished piece opens at its top', async ({ page }) => {
+  await page.goto('/read/01-physics/entropy')
+  const neighbour = page.getByRole('link', { name: 'Sunlight' })
+  await neighbour.scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Mark as read' }).click()
+  await neighbour.click()
+  await expect(page.getByRole('heading', { name: 'Light', level: 1 })).toBeVisible()
+
+  await page.goBack()
+  await expect(page.getByRole('button', { name: 'Read · mark unread' })).toBeAttached()
+  await expect(neighbour).toBeInViewport()
+
+  // Opened again rather than gone back to: from the top, where what is said
+  // about the piece stands.
+  await page.goto('/section/01-physics')
+  await page.getByRole('link', { name: /Entropy/ }).click()
+  await expect(page.getByText('Entropy begins here.')).toBeInViewport()
+})
+
 test('a piece is readable with the stand out of reach', async ({ page }) => {
   await page.goto('/')
   await fills(page, ['/api/pieces/02-myths/icarus'])
