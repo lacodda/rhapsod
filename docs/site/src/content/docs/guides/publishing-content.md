@@ -161,7 +161,7 @@ curl http://pi:8084/api/health
 ```
 
 ```json
-{"status":"ok","version":"1.0.0","pieces":2,"indexed_seconds_ago":1450}
+{"status":"ok","version":"1.1.0","pieces":2,"indexed_seconds_ago":1450}
 ```
 
 For everything else the API offers, see the [API reference](/rhapsod/reference/api/).

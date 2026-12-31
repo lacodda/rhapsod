@@ -8,6 +8,21 @@ last release, which follow [Conventional Commits](https://www.conventionalcommit
 $ git cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md
 ```
 
+## [1.1.0] - 2026-12-31
+
+### Bug Fixes
+- Fetch a kept piece again when it was rewritten
+- Open a finished piece at its top, and go back to the place
+- Keep what the page did before its first answer came
+
+### Features
+- Tell which text was read, and what a link names
+- Name the pieces a publication changed
+- Lead on from a piece, with or without the stand
+
+### Style
+- Name what clippy asks to be named
+
 ## [1.0.0] - 2026-12-30
 
 ### Bug Fixes
