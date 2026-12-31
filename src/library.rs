@@ -476,7 +476,12 @@ fn split_section_name(name: &str) -> (Option<u32>, String) {
 /// not claimed to belong in it does not.
 fn read_piece(path: &Path, section: &str) -> Result<Option<Piece>> {
     let text = std::fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
-    let (frontmatter, body) = split_frontmatter(&text);
+    // A paragraph ends at an empty line, and a file saved on Windows writes
+    // that line with two characters more. Taken as it stood, the whole piece
+    // was one block opened by its heading, and arrived with a title and no
+    // text.
+    let lines = text.replace("\r\n", "\n");
+    let (frontmatter, body) = split_frontmatter(&lines);
     let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
 
     // No `type` at all is a novella: the field arrived after the first pieces
@@ -530,7 +535,7 @@ fn read_piece(path: &Path, section: &str) -> Result<Option<Piece>> {
 fn split_frontmatter(text: &str) -> (BTreeMap<String, String>, &str) {
     let mut fields = BTreeMap::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let Some(rest) = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")) else {
+    let Some(rest) = text.strip_prefix("---\n") else {
         return (fields, text);
     };
     let Some(end) = rest.find("\n---") else {
@@ -549,7 +554,7 @@ fn split_frontmatter(text: &str) -> (BTreeMap<String, String>, &str) {
     }
 
     let body = body.trim_start_matches('\n').strip_prefix("---").unwrap_or(body);
-    (fields, body.trim_start_matches(['\n', '\r']))
+    (fields, body.trim_start_matches('\n'))
 }
 
 /// The body, split into what the reading app shows where.
@@ -813,6 +818,20 @@ mod tests {
     #[test]
     fn a_companion_file_is_not_a_novella() {
         // The ritual that returns the reader's marks writes these beside each
+    #[test]
+    fn a_file_saved_on_windows_is_the_same_piece() {
+        let read = |newline: &str| {
+            let dir = library();
+            let file = dir.path().join("19 — Любовь и пары/Абеляр и Элоиза.md");
+            let text = std::fs::read_to_string(&file).unwrap().replace('\n', newline);
+            std::fs::write(&file, text).unwrap();
+            Library::load(dir.path()).unwrap().piece("19-lyubov-i-pary/abelyar-i-eloiza").unwrap().clone()
+        };
+        let (unix, windows) = (read("\n"), read("\r\n"));
+        assert_eq!(windows.paragraphs, ["Париж, около 1132 года.", "Второй абзац."]);
+        assert_eq!(windows.rev, unix.rev, "the devices would fetch the same text again");
+    }
+
         // piece, and publishing carries them to the stand. Indexed as pieces,
         // they appeared on the shelf as one-minute novellas with no text -
         // which is what the owner saw, and what tests did not.
