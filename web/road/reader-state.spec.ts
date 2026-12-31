@@ -207,8 +207,9 @@ test('the app says the stand is away when the worker answers instead', async ({ 
   await expect(page.getByText('the stand is away')).toBeVisible()
 
   await openIcarus(page)
-  // And the end of the piece does not claim the library is read out.
-  await expect(page.getByText(/The stand picks what comes next, and it is out of reach/)).toBeVisible()
+  // And the end of the piece offers the next one instead of claiming the
+  // library is read out, or that only the stand could say.
+  await expect(page.getByRole('link', { name: /Next, unread/ })).toBeVisible()
   await expect(page.getByText('That was the last unread piece.')).toHaveCount(0)
 })
 

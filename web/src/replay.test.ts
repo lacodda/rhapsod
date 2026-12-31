@@ -7,6 +7,7 @@ import {
   replaySchedule,
   replayNotes,
   replayProgress,
+  withPage,
   replayQuotes,
   replayReactions,
   replayRequests,
@@ -163,6 +164,44 @@ describe('the rest of the reader state', () => {
     ])
     expect(again?.pieces[0]?.changed).toBeUndefined()
     expect(again?.pieces[0]?.status).toBe('read')
+  })
+
+  it('keeps the day a piece was first finished when it is finished again', () => {
+    const home: Progress = {
+      pieces: [{ piece_id: '01-physics/entropy', status: 'read', paragraph: 9, updated_at: AT, read_at: '2026-01-01T08:00:00.000Z' }],
+      stats: { read: 1, words: 1200, streak: 0 },
+      continue_with: null,
+    }
+    const again = replayProgress(home, [queued('/progress/01-physics/entropy', 'POST', { read: true, marked_at: AT })])
+    expect(again?.pieces[0]?.read_at).toBe('2026-01-01T08:00:00.000Z')
+  })
+
+  it('does not lose what the page did before the first answer came', () => {
+    const answer: Progress = {
+      pieces: [
+        { piece_id: '01-physics/entropy', status: 'read', paragraph: 9, updated_at: AT, read_at: AT },
+        { piece_id: '01-physics/light', status: 'reading', paragraph: 5, updated_at: AT, read_at: null },
+      ],
+      stats: { read: 1, words: 1200, streak: 1 },
+      continue_with: '01-physics/light',
+    }
+    const page = (id: string): Progress => ({
+      pieces: [{ piece_id: id, status: 'reading', paragraph: 0, updated_at: AT, read_at: null }],
+      stats: { read: 0, words: 0, streak: 0 },
+      continue_with: id,
+    })
+
+    const opened = withPage(answer, page('02-myths/icarus'))
+    expect(opened?.pieces.map((state) => state.piece_id)).toContain('02-myths/icarus')
+    expect(opened?.continue_with).toBe('02-myths/icarus')
+    expect(opened?.stats).toEqual(answer.stats)
+
+    // What the stand knows is not undone by a page that knew nothing.
+    const finished = withPage(answer, page('01-physics/entropy'))
+    expect(finished?.pieces[0]).toEqual(answer.pieces[0])
+    expect(finished?.continue_with).toBe('01-physics/light')
+    expect(withPage(answer, page('01-physics/light'))?.pieces[1]?.paragraph).toBe(5)
+    expect(withPage(null, page('02-myths/icarus'))?.continue_with).toBe('02-myths/icarus')
   })
 
   it('finishes and unfinishes a piece', () => {

@@ -235,7 +235,8 @@ export function replayProgress(progress: Progress | null, changes: Change[]): Pr
     if (read === true || read === false) delete updated.changed
     if (read === true) {
       updated.status = 'read'
-      updated.read_at = at
+      // The day it was first finished, as on the stand.
+      updated.read_at = existing?.read_at ?? at
     } else if (read === false) {
       updated.status = 'reading'
       updated.read_at = null
@@ -247,4 +248,29 @@ export function replayProgress(progress: Progress | null, changes: Change[]): Pr
     }
   }
   return held
+}
+
+/**
+ * The progress just loaded, with what this page did before it came.
+ *
+ * A piece opened from its own address is on the screen before the first
+ * answer is: it was sent to the stand at once, so the queue does not have it,
+ * and the answer may have been given before it arrived. The answer alone then
+ * said the piece was never opened, until the next visit.
+ */
+export function withPage(answer: Progress | null, page: Progress | null): Progress | null {
+  if (answer === null || page === null) return answer ?? page
+  const pieces = new Map(answer.pieces.map((state) => [state.piece_id, state]))
+  for (const made of page.pieces) {
+    const known = pieces.get(made.piece_id)
+    // The page knew nothing when it wrote its row, so where the answer has one
+    // only the furthest paragraph is news.
+    pieces.set(made.piece_id, known ? { ...known, paragraph: Math.max(known.paragraph, made.paragraph) } : made)
+  }
+  const last = page.continue_with
+  return {
+    ...answer,
+    pieces: [...pieces.values()],
+    continue_with: last !== null && pieces.get(last)?.status === 'reading' ? last : answer.continue_with,
+  }
 }

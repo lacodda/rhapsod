@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { fetchProgress, report, type Progress, type ReadingState } from '@/api'
-import { replayProgress, withQueue } from '@/replay'
+import { replayProgress, withPage, withQueue } from '@/replay'
 
 export interface ProgressStore {
   /** State by piece id; a piece missing from it has not been opened. */
@@ -72,7 +72,7 @@ export function useProgress(enabled: boolean): ProgressStore {
     // read on this evening's, whether or not the stand has heard yet.
     void withQueue(fetchProgress).then(({ loaded, queued }) => {
       if (cancelled) return
-      setProgress(replayProgress(loaded, queued))
+      setProgress((page) => withPage(replayProgress(loaded, queued), page))
       setKnown(true)
     })
     return () => {
@@ -103,7 +103,8 @@ export function useProgress(enabled: boolean): ProgressStore {
     setProgress((held) =>
       applied(held, id, {
         status: read ? 'read' : 'reading',
-        read_at: read ? new Date().toISOString() : null,
+        // A piece finished again keeps the day it was first finished.
+        read_at: read ? (held?.pieces.find((state) => state.piece_id === id)?.read_at ?? new Date().toISOString()) : null,
         changed: undefined,
       }),
     )
